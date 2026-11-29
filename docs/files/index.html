@@ -176,8 +176,8 @@
   const utf8 = new TextEncoder();
   const APERCU = /^(application\/pdf|image\/|text\/plain|audio\/|video\/)/;
 
-  let cle = null;            // CryptoKey AES-GCM, gardée en mémoire seulement
-  let documents = [];
+  let cle = null;            // CryptoKey AES-GCM tirée du mot de passe, gardée en mémoire seulement
+  let documents = [];        // la liste ouverte par ce mot de passe (chaque document a sa propre clé)
   let majManifeste = "";
   const cache = new Map();   // id -> Blob déchiffré
   const urls = new Set();
@@ -303,11 +303,19 @@
     return r;
   }
 
-  async function dechiffrer(octets, aad) {
+  async function dechiffrer(octets, aad, k) {
     const clair = await crypto.subtle.decrypt(
       { name: "AES-GCM", iv: octets.subarray(0, 12), additionalData: utf8.encode(aad) },
-      cle, octets.subarray(12));
+      k, octets.subarray(12));
     return new Uint8Array(clair);
+  }
+
+  // Format 1 : tout est chiffré avec la clé du mot de passe.
+  // Format 2 : chaque document a sa clé ; il y a une liste (manifest) par mot de passe,
+  // et chaque liste ne contient que les documents que ce mot de passe peut ouvrir.
+  async function cleDuDocument(doc) {
+    if (!doc.key) return cle;
+    return crypto.subtle.importKey("raw", base64(doc.key), "AES-GCM", false, ["decrypt"]);
   }
 
   function message(texte, erreur) {
@@ -322,8 +330,15 @@
     cle = await crypto.subtle.deriveKey(
       { name: "PBKDF2", hash: "SHA-256", salt: base64(coffre.salt), iterations: coffre.iterations },
       base, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
-    const brut = new Uint8Array(await (await charger("data/manifest.bin")).arrayBuffer());
-    const manifeste = JSON.parse(new TextDecoder().decode(await dechiffrer(brut, "manifest")));
+    const noms = Array.isArray(coffre.manifests) && coffre.manifests.length ? coffre.manifests : ["manifest.bin"];
+    const listes = await Promise.all(noms.map(async (nom) =>
+      new Uint8Array(await (await charger("data/" + nom)).arrayBuffer())));
+    let manifeste = null;
+    for (const brut of listes) {
+      try { manifeste = JSON.parse(new TextDecoder().decode(await dechiffrer(brut, "manifest", cle))); break; }
+      catch (e) { if (e.name !== "OperationError") throw e; }
+    }
+    if (!manifeste) { const e = new Error("Mot de passe incorrect"); e.name = "OperationError"; throw e; }
     documents = manifeste.files || [];
     majManifeste = manifeste.updated || "";
     afficherListe(majManifeste, true);
@@ -418,7 +433,7 @@
   async function blobDe(doc) {
     if (cache.has(doc.id)) return cache.get(doc.id);
     const brut = new Uint8Array(await (await charger("data/" + doc.id + ".bin")).arrayBuffer());
-    const clair = await dechiffrer(brut, doc.id);
+    const clair = await dechiffrer(brut, doc.id, await cleDuDocument(doc));
     let type = doc.type;
     if (type.startsWith("text/") && !/charset=/i.test(type)) {
       // Sans charset, le navigateur affiche mal les accents : UTF-8 si valide, sinon Windows-1252.

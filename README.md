@@ -31,7 +31,14 @@ git commit -m "Documents"
 git push
 ```
 
-Les sous-dossiers du dossier donné (un niveau) deviennent des rubriques sur la page. Le script demande le mot de passe et reconstruit `docs/files/data/` à partir du dossier donné : pour ajouter ou retirer un document, ou changer le mot de passe, on le relance avec le dossier complet.
+Les sous-dossiers du dossier donné (un niveau) deviennent des rubriques sur la page. Le script reconstruit `docs/files/data/` à partir du dossier donné : pour ajouter ou retirer un document, ou changer un mot de passe, on le relance avec le dossier complet.
+
+Le script demande deux mots de passe :
+
+- le **mot de passe principal** ouvre tous les documents ;
+- le **second mot de passe** (facultatif, Entrée pour aucun) ouvre tout sauf le contenu du sous-dossier `_reserve`. Les fichiers placés directement dans `_reserve` s'affichent en haut de la page avec le mot de passe principal ; un sous-dossier de `_reserve` devient une rubrique. Pour montrer un document à tout le monde, on le sort de `_reserve` et on relance le script.
+
+Chaque document a sa propre clé. Chaque mot de passe ouvre une liste chiffrée (`manifest.bin`, `manifest-2.bin`) qui contient les noms et les clés des documents qu'il peut voir : les clés des documents de `_reserve` ne sont que dans la liste du mot de passe principal. Le nombre de fichiers chiffrés dans `data/` reste visible, pas leurs noms.
 
 ## DNS
 

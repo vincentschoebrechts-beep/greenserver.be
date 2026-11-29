@@ -8,18 +8,31 @@ Utilisation (depuis n'importe où) :
 
 Ensuite : git add docs/files && git commit -m "Documents" && git push
 
+Deux mots de passe
+- Le mot de passe principal ouvre tous les documents.
+- Un second mot de passe, facultatif, ouvre tous les documents SAUF ceux du sous-dossier
+  « _reserve » du dossier source. Les fichiers placés directement dans _reserve s'affichent
+  en haut de la page, comme les fichiers à la racine ; un sous-dossier de _reserve devient
+  une rubrique. Pour rendre un document visible avec le second mot de passe, sortez-le de
+  _reserve et relancez le script.
+
 Fonctionnement
-- Le script demande le mot de passe (deux fois) et chiffre chaque fichier du dossier
-  en AES-256-GCM, avec une clé dérivée du mot de passe (PBKDF2-SHA256, 600 000 tours).
+- Le script demande les mots de passe (deux fois chacun) et chiffre chaque fichier du dossier
+  en AES-256-GCM, avec sa propre clé aléatoire.
+- Chaque mot de passe donne une clé (PBKDF2-SHA256, 600 000 tours) qui chiffre une liste
+  (manifest) : les noms des documents qu'il ouvre et leurs clés. La liste du second mot de
+  passe ne contient pas les documents de _reserve : leurs clés ne dépendent que du mot de
+  passe principal.
 - Les sous-dossiers du dossier source (un niveau) deviennent des rubriques sur la page.
 - Il reconstruit entièrement docs/files/data/ : le dossier source est la référence.
-  Pour ajouter ou retirer un document, ou changer le mot de passe, relancez-le.
-- Les noms des fichiers sont chiffrés aussi (dans manifest.bin) ; seuls leur nombre et
-  leur taille approximative restent visibles.
+  Pour ajouter ou retirer un document, ou changer un mot de passe, relancez-le.
+- Les noms des fichiers sont chiffrés aussi ; seuls leur nombre et leur taille approximative
+  restent visibles.
 - Les originaux ne sont jamais copiés dans le dépôt, qui est public.
 
-Pour lancer sans saisie (automatisation), le mot de passe peut être passé dans la
-variable d'environnement GREENSERVER_FILES_PASSWORD.
+Pour lancer sans saisie (automatisation), les mots de passe peuvent être passés dans les
+variables d'environnement GREENSERVER_FILES_PASSWORD (principal) et
+GREENSERVER_FILES_PASSWORD2 (second, facultatif).
 """
 import argparse
 import base64
@@ -45,6 +58,7 @@ LONGUEUR_MIN = 12
 ALERTE_TAILLE = 50 * 1024 * 1024     # GitHub avertit au-delà de 50 Mo
 TAILLE_MAX = 95 * 1024 * 1024        # et refuse les fichiers de plus de 100 Mo
 IGNORES = {"desktop.ini", "thumbs.db", ".ds_store"}
+RESERVE = "_reserve"                 # documents visibles avec le mot de passe principal seulement
 
 DEPOT = Path(__file__).resolve().parent.parent
 SORTIE_DEFAUT = DEPOT / "docs" / "files"
@@ -57,19 +71,41 @@ def taille_lisible(n):
         n /= 1024
 
 
-def lire_mot_de_passe():
+def saisir(invite, facultatif=False):
+    mdp = getpass.getpass(invite)
+    if not mdp and facultatif:
+        return ""
+    if getpass.getpass("Confirmez : ") != mdp:
+        sys.exit("Les deux saisies ne correspondent pas.")
+    return mdp
+
+
+def lire_mots_de_passe():
     env = os.environ.get("GREENSERVER_FILES_PASSWORD")
     if env:
-        mdp = env
+        principal = env
+        second = os.environ.get("GREENSERVER_FILES_PASSWORD2", "")
     else:
-        mdp = getpass.getpass("Mot de passe : ")
-        if getpass.getpass("Confirmez le mot de passe : ") != mdp:
-            sys.exit("Les deux mots de passe ne correspondent pas.")
-    mdp = unicodedata.normalize("NFC", mdp)
-    if len(mdp) < LONGUEUR_MIN:
-        sys.exit(f"Mot de passe trop court : {LONGUEUR_MIN} caractères minimum "
+        principal = saisir("Mot de passe principal (ouvre tout) : ")
+        second = saisir(f"Second mot de passe (ouvre tout sauf {RESERVE}) — Entrée pour aucun : ",
+                        facultatif=True)
+    principal = unicodedata.normalize("NFC", principal)
+    second = unicodedata.normalize("NFC", second)
+    if len(principal) < LONGUEUR_MIN:
+        sys.exit(f"Mot de passe principal trop court : {LONGUEUR_MIN} caractères minimum "
                  "(une phrase de 4 ou 5 mots est idéale).")
-    return mdp
+    if second and second == principal:
+        sys.exit("Le second mot de passe doit être différent du mot de passe principal.")
+    if second and len(second) < LONGUEUR_MIN:
+        print(f"Attention : le second mot de passe fait moins de {LONGUEUR_MIN} caractères. Les fichiers "
+              "chiffrés étant publics, quelqu'un de déterminé pourrait le deviner et ouvrir les "
+              f"documents hors {RESERVE} (ceux de {RESERVE} restent protégés par le principal).")
+    return principal, second
+
+
+def deriver(mdp, sel):
+    return AESGCM(PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sel,
+                             iterations=ITERATIONS).derive(mdp.encode("utf-8")))
 
 
 def chiffrer(aes, donnees, aad):
@@ -95,63 +131,89 @@ def main():
         sys.exit(f"Page introuvable : {sortie / 'index.html'}")
 
     def utiles(dossier):
-        return sorted((f for f in dossier.iterdir()
-                       if f.is_file() and not f.name.startswith(".") and f.name.lower() not in IGNORES),
-                      key=lambda f: f.name.lower())
+        return [f for f in dossier.iterdir()
+                if f.is_file() and not f.name.startswith(".") and f.name.lower() not in IGNORES]
 
-    # (rubrique, fichier) : les fichiers à la racine d'abord, puis un sous-dossier = une rubrique
-    fichiers = [("", f) for f in utiles(source)]
-    for sous in sorted((x for x in source.iterdir() if x.is_dir() and not x.name.startswith(".")),
-                       key=lambda x: x.name.lower()):
-        fichiers += [(sous.name, f) for f in utiles(sous)]
+    def sous_dossiers(dossier):
+        return [x for x in dossier.iterdir() if x.is_dir() and not x.name.startswith(".")]
+
+    # (rubrique, fichier, réservé) : un sous-dossier = une rubrique ; _reserve suit la même règle
+    fichiers = []
+    dossier_reserve = next((x for x in sous_dossiers(source) if x.name.lower() == RESERVE), None)
+    for racine, reserve in ((source, False), (dossier_reserve, True)):
+        if racine is None:
+            continue
+        fichiers += [("", f, reserve) for f in utiles(racine)]
+        for sous in sous_dossiers(racine):
+            if not reserve and sous.name.lower() == RESERVE:
+                continue
+            fichiers += [(sous.name, f, reserve) for f in utiles(sous)]
+    # Les fichiers « à la racine » d'abord, puis les rubriques, par ordre alphabétique
+    fichiers.sort(key=lambda x: (x[0] != "", x[0].lower(), x[1].name.lower()))
     if not fichiers:
         sys.exit(f"Aucun document dans {source}")
-    for _, f in fichiers:
+    for _, f, _ in fichiers:
         t = f.stat().st_size
         if t > TAILLE_MAX:
             sys.exit(f"{f.name} fait {taille_lisible(t)} : GitHub refuse les fichiers de plus de 100 Mo.")
         if t > ALERTE_TAILLE:
             print(f"Attention : {f.name} fait {taille_lisible(t)} (lent à ouvrir sur téléphone).")
 
-    mdp = lire_mot_de_passe()
+    principal, second = lire_mots_de_passe()
+    nb_reserves = sum(1 for x in fichiers if x[2])
+    if nb_reserves and not second:
+        print(f"Pas de second mot de passe : les documents de {RESERVE} sont visibles comme les autres.")
+    if second and not nb_reserves:
+        print(f"Aucun document dans {RESERVE} : les deux mots de passe ouvriront la même liste.")
+
     sel = secrets.token_bytes(16)
-    print("Dérivation de la clé…")
-    cle = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sel,
-                     iterations=ITERATIONS).derive(mdp.encode("utf-8"))
-    aes = AESGCM(cle)
+    print("Dérivation des clés…")
+    aes_principal = deriver(principal, sel)
+    aes_second = deriver(second, sel) if second else None
 
     data = sortie / "data"
     data.mkdir(parents=True, exist_ok=True)
     for ancien in data.glob("*.bin"):
         ancien.unlink()
 
-    liste = []
-    for rubrique, f in fichiers:
+    tous, publics = [], []
+    for rubrique, f, reserve in fichiers:
         ident = secrets.token_hex(8)
+        cle = secrets.token_bytes(32)
         contenu = f.read_bytes()
-        (data / f"{ident}.bin").write_bytes(chiffrer(aes, contenu, ident))
+        (data / f"{ident}.bin").write_bytes(chiffrer(AESGCM(cle), contenu, ident))
         type_mime = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-        liste.append({"id": ident, "name": f.name, "folder": rubrique, "size": len(contenu), "type": type_mime})
-        print(f"  chiffré : {rubrique + '/' if rubrique else ''}{f.name} ({taille_lisible(len(contenu))})")
+        entree = {"id": ident, "name": f.name, "folder": rubrique, "size": len(contenu),
+                  "type": type_mime, "key": base64.b64encode(cle).decode()}
+        tous.append(entree)
+        if not reserve:
+            publics.append(entree)
+        marque = f"  [{RESERVE}]" if reserve and second else ""
+        print(f"  chiffré : {rubrique + '/' if rubrique else ''}{f.name} ({taille_lisible(len(contenu))}){marque}")
 
-    manifeste = {
-        "v": 1,
-        "updated": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "files": liste,
-    }
-    (data / "manifest.bin").write_bytes(
-        chiffrer(aes, json.dumps(manifeste, ensure_ascii=False).encode("utf-8"), "manifest"))
+    maj = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    listes = [(aes_principal, tous)] + ([(aes_second, publics)] if aes_second else [])
+    noms = []
+    for n, (aes, liste) in enumerate(listes, start=1):
+        nom = "manifest.bin" if n == 1 else f"manifest-{n}.bin"
+        manifeste = {"v": 2, "updated": maj, "files": liste}
+        (data / nom).write_bytes(
+            chiffrer(aes, json.dumps(manifeste, ensure_ascii=False).encode("utf-8"), "manifest"))
+        noms.append(nom)
 
     coffre = {
-        "v": 1,
+        "v": 2,
         "kdf": "PBKDF2-SHA256",
         "iterations": ITERATIONS,
         "salt": base64.b64encode(sel).decode(),
         "cipher": "AES-256-GCM",
+        "manifests": noms,
     }
     (sortie / "vault.json").write_text(json.dumps(coffre, indent=2) + "\n", encoding="utf-8")
 
-    print(f"\n{len(liste)} document(s) chiffré(s) dans {sortie}")
+    print(f"\n{len(tous)} document(s) chiffré(s) dans {sortie}")
+    if aes_second:
+        print(f"Mot de passe principal : {len(tous)} documents · second mot de passe : {len(publics)} documents")
     print("Publiez avec :  git add docs/files  puis  git commit  et  git push")
 
 
