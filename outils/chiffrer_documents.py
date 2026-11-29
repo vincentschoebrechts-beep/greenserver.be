@@ -16,6 +16,12 @@ Deux mots de passe
   une rubrique. Pour rendre un document visible avec le second mot de passe, sortez-le de
   _reserve et relancez le script.
 
+Mode travaux
+    python outils/chiffrer_documents.py --travaux "C:\\...\\a_publier"
+- La page affiche un bandeau « En travaux » ; le second mot de passe n'ouvre plus rien
+  (il affiche un message « en cours de mise à jour ») ; le principal ouvre toujours tout.
+- Pour rouvrir, relancez le script sans --travaux.
+
 Fonctionnement
 - Le script demande les mots de passe (deux fois chacun) et chiffre chaque fichier du dossier
   en AES-256-GCM, avec sa propre clé aléatoire.
@@ -118,6 +124,8 @@ def main():
     p.add_argument("source", type=Path, help="dossier contenant les documents à publier")
     p.add_argument("--sortie", type=Path, default=SORTIE_DEFAUT,
                    help=f"dossier de la page (défaut : {SORTIE_DEFAUT})")
+    p.add_argument("--travaux", action="store_true",
+                   help="bandeau « En travaux » et second mot de passe fermé (le principal ouvre tout)")
     args = p.parse_args()
 
     source = args.source.resolve()
@@ -197,6 +205,9 @@ def main():
     for n, (aes, liste) in enumerate(listes, start=1):
         nom = "manifest.bin" if n == 1 else f"manifest-{n}.bin"
         manifeste = {"v": 2, "updated": maj, "files": liste}
+        if args.travaux and n > 1:
+            # Le second mot de passe est reconnu, mais n'ouvre rien : la page affiche « en travaux »
+            manifeste = {"v": 2, "updated": maj, "files": [], "travaux": True}
         (data / nom).write_bytes(
             chiffrer(aes, json.dumps(manifeste, ensure_ascii=False).encode("utf-8"), "manifest"))
         noms.append(nom)
@@ -209,10 +220,15 @@ def main():
         "cipher": "AES-256-GCM",
         "manifests": noms,
     }
+    if args.travaux:
+        coffre["travaux"] = True
     (sortie / "vault.json").write_text(json.dumps(coffre, indent=2) + "\n", encoding="utf-8")
 
     print(f"\n{len(tous)} document(s) chiffré(s) dans {sortie}")
-    if aes_second:
+    if args.travaux:
+        print(f"Mode travaux : bandeau affiché ; mot de passe principal : {len(tous)} documents ; "
+              "second mot de passe : fermé. Relancez sans --travaux pour rouvrir.")
+    elif aes_second:
         print(f"Mot de passe principal : {len(tous)} documents · second mot de passe : {len(publics)} documents")
     print("Publiez avec :  git add docs/files  puis  git commit  et  git push")
 

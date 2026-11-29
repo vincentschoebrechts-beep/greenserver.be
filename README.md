@@ -38,6 +38,8 @@ Le script demande deux mots de passe :
 - le **mot de passe principal** ouvre tous les documents ;
 - le **second mot de passe** (facultatif, Entrée pour aucun) ouvre tout sauf le contenu du sous-dossier `_reserve`. Les fichiers placés directement dans `_reserve` s'affichent en haut de la page avec le mot de passe principal ; un sous-dossier de `_reserve` devient une rubrique. Pour montrer un document à tout le monde, on le sort de `_reserve` et on relance le script.
 
+**Mode travaux** : avec l'option `--travaux`, la page affiche un bandeau « En travaux », le second mot de passe n'ouvre plus rien (la page dit que les documents sont en cours de mise à jour) et le mot de passe principal ouvre toujours tout. Pour rouvrir, on relance le script sans `--travaux`.
+
 Chaque document a sa propre clé. Chaque mot de passe ouvre une liste chiffrée (`manifest.bin`, `manifest-2.bin`) qui contient les noms et les clés des documents qu'il peut voir : les clés des documents de `_reserve` ne sont que dans la liste du mot de passe principal. Le nombre de fichiers chiffrés dans `data/` reste visible, pas leurs noms.
 
 ## DNS
