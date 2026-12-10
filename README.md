@@ -12,7 +12,7 @@ Site statique en anglais, publié par GitHub Pages depuis le dossier `docs/` de 
 | `/velo-train/` | `velo-train/index.html` | Présentation de Bike + Train |
 | `/smtp/` | `smtp/index.html` + `assets/smtp.js` | Testeur SMTP (DNS du domaine expéditeur, commandes de test) |
 | `/ewon/` | `ewon/index.html` + `assets/ewon.js` | eWon Backup Cleaner : remplace les mots de passe chiffrés `#_6_` d'un backup eWon par un mot de passe en clair (tout se fait dans le navigateur) |
-| `/ewon-check/` | `ewon-check/index.html` + `assets/ewon-check.js` (et `assets/ewon.js` pour lire les backups) | Contrôle de sécurité eWon (EN/FR) : passe en revue un backup eWon Flexy et coche point par point ce qui n'est pas sûr (tout se fait dans le navigateur). `outils/ewon_check/hors_ligne.py` fabrique la version hors ligne en un seul fichier |
+| `/ewon-check/` | `ewon-check/index.html` + `assets/ewon-check.js` (et `assets/ewon.js` pour lire les backups) | Contrôle de sécurité eWon (EN/FR) : passe en revue un backup eWon Flexy et coche point par point ce qui n'est pas sûr (tout se fait dans le navigateur). Un cadenas (mot de passe simple) écarte les curieux : ce n'est pas une vraie protection, le code est public. Pour changer le mot de passe, voir la fin de `ewon-check.js`. `outils/ewon_check/hors_ligne.py` fabrique la version hors ligne, sans cadenas, en un seul fichier |
 | `/files/` | `files/` | Documents chiffrés, accessibles par mot de passe |
 | `/sap/`, `/sap/fr/` | `sap/` | Formation gratuite « SAP from the shop floor / SAP vu de l'atelier » : 10 leçons, annexe, QCM final |
 | `/share/` | `share/index.html` + `assets/share.js` | Panier commun (EN/FR) : dépôt et téléchargement de fichiers avec un mot de passe commun. Les fichiers sont chez Cloudflare, voir plus bas |

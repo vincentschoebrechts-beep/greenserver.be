@@ -35,7 +35,23 @@
   <p class="lead" data-t="lead">Drop an eWon Flexy backup: this page goes through it point by point and ticks what's safe and what isn't, with the value to set for each fix.</p>
 </section>
 
-<section class="wrap ew-tool">
+<!-- gate:start (cadenas, seulement sur le site) -->
+<section class="wrap ck-gate" id="ck-gate">
+  <form class="panel tool" id="ck-gate-form">
+    <p class="ck-gate-t"><svg class="lock" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.75 7V4.9a3.25 3.25 0 0 1 6.5 0V7" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="2.5" y="7" width="11" height="7.5" rx="1.4" fill="currentColor"/></svg><span data-t="gateTitle">This tool is locked. Enter the password to open it.</span></p>
+    <div class="field">
+      <label for="ck-pwd" data-t="pwdLabel">Password</label>
+      <input id="ck-pwd" type="password" inputmode="numeric" autocomplete="current-password" required>
+    </div>
+    <div class="form-actions">
+      <button class="btn" type="submit" data-t="pwdOpen">Open</button>
+      <span id="ck-gate-status" class="status-line" aria-live="polite"></span>
+    </div>
+  </form>
+</section>
+<!-- gate:end -->
+
+<section class="wrap ew-tool" id="ck-app" hidden>
   <div class="panel tool ck-drop">
     <label class="drop" id="ck-drop">
       <input type="file" id="ck-files" multiple accept=".tar,.zip,.gz,.tgz,.txt,.bas">
@@ -79,7 +95,7 @@
   </div>
 </footer>
 <script src="../assets/ewon.js" defer></script>
-<script src="../assets/ewon-check.js" defer></script>
+<script src="../assets/ewon-check.js?v=2" defer></script>
 <script src="../assets/compteur.js" defer></script>
 </body>
 </html>

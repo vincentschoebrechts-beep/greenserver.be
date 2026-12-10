@@ -415,6 +415,17 @@ input.invalid { border-color: var(--led-red); background: color-mix(in srgb, var
   body.ck-printing .ew-card { border: 0; margin: 0; overflow: visible; }
 }
 
+.lock { width: 1.05em; height: 1.05em; flex: none; color: var(--muted); }
+.ck-gate[hidden] { display: none; }
+.ck-gate .panel { margin-top: 1.6rem; }
+.ck-gate .field { max-width: 20rem; }
+.ck-gate-t { display: flex; align-items: center; gap: .6rem; margin: 0 0 1rem; font-weight: 600; }
+.ck-gate-t .lock { width: 1.4rem; height: 1.4rem; color: var(--green); }
+.ck-gate input[type="password"] {
+  font: 400 1rem/1.3 "Barlow", sans-serif; color: var(--ink); background: var(--field);
+  border: 1px solid var(--rule); border-radius: 4px; padding: .6rem .7rem; width: 100%;
+}
+
 /* ---------- File exchange (panier commun) ---------- */
 .sh-tool [hidden] { display: none !important; }
 .sh-tool input[type="password"] {

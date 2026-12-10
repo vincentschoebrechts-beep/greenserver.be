@@ -425,6 +425,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       testNote: "From the LAN, only the web page (80) and the services you use should be open. From the WAN, nothing should be. Test the eWon only: scanning a PLC in production can stop it.",
       aboutTitle: "Where the rules come from",
       about: "Rules checked on 10 December 2026 against the HMS Networks documentation and security advisories. A clean result doesn't prove that an eWon is secure: it means none of these known weak points was found.",
+      gateTitle: "This tool is locked. Enter the password to open it.", pwdLabel: "Password", pwdOpen: "Open", pwdBad: "Wrong password.",
       footer: "No cookies, anonymous visit count, fonts served from this site.",
       st: { bad: "Not safe", warn: "To improve", ask: "To confirm yourself", ok: "Safe", na: "Not visible in this file" },
       stHint: { ask: "The backup can't tell. Tick each point once you've checked it." },
@@ -449,6 +450,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       testNote: "Côté LAN, seuls la page web (80) et les services que vous utilisez doivent être ouverts. Côté WAN, rien ne doit l'être. Testez uniquement l'eWon : scanner un automate en production peut l'arrêter.",
       aboutTitle: "D'où viennent les règles",
       about: "Règles vérifiées le 10 décembre 2026 dans la documentation et les avis de sécurité de HMS Networks. Un résultat sans défaut ne prouve pas qu'un eWon est sécurisé : il signifie qu'aucun de ces points faibles connus n'a été trouvé.",
+      gateTitle: "Cet outil est verrouillé. Entrez le mot de passe pour l'ouvrir.", pwdLabel: "Mot de passe", pwdOpen: "Ouvrir", pwdBad: "Mot de passe incorrect.",
       footer: "Pas de cookies, comptage anonyme des visites, polices servies par ce site.",
       st: { bad: "Pas sûr", warn: "À améliorer", ask: "À confirmer vous-même", ok: "Sûr", na: "Pas visible dans ce fichier" },
       stHint: { ask: "Le backup ne permet pas de le savoir. Cochez chaque point une fois vérifié." },
@@ -791,7 +793,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
   const drop = $("#ck-drop");
   ["dragenter", "dragover"].forEach((t) => window.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
   ["dragleave", "drop"].forEach((t) => window.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" || e.target === document.documentElement) drop.classList.remove("over"); }));
-  window.addEventListener("drop", (e) => { if (e.dataTransfer && e.dataTransfer.files.length) handle([...e.dataTransfer.files]); });
+  window.addEventListener("drop", (e) => { if (!$("#ck-app").hidden && e.dataTransfer && e.dataTransfer.files.length) handle([...e.dataTransfer.files]); });
 
   /* ---------- language switch ---------- */
   const link = $("#ck-lang"), tools = $("#ck-tools");
@@ -811,4 +813,25 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
     applyLang();
   });
   applyLang();
+
+  /* ---------- padlock (on the site only: the offline version has no gate) ----------
+     Keeps casual visitors out, nothing more: the code of this page is public.
+     To change the password, replace HASH with the SHA-256 of "ewon-check:" followed by the new one. */
+  const gate = $("#ck-gate"), app = $("#ck-app");
+  if (gate) {
+    const HASH = "2f6dff6939e91d2b95a12b77ae6cc1ddd7f5e07c5c02cf3e9644a5c5a2781690", KEY = "ewon-check-ok";
+    const open = () => { gate.hidden = true; app.hidden = false; };
+    const kept = () => { try { return sessionStorage.getItem(KEY) === HASH; } catch (e) { return false; } };
+    if (kept()) open();
+    $("#ck-gate-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const pwd = $("#ck-pwd"), status = $("#ck-gate-status");
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ewon-check:" + pwd.value));
+      const hex = [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (hex !== HASH) { status.textContent = U.pwdBad; pwd.select(); return; }
+      try { sessionStorage.setItem(KEY, HASH); } catch (err) { /* private mode */ }
+      pwd.value = ""; status.textContent = "";
+      open();
+    });
+  }
 })();

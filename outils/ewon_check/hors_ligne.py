@@ -34,6 +34,8 @@ def css():
 def main(sortie):
     page = lire(DOCS / "ewon-check" / "index.html")
     outil = re.search(r"<!-- tool:start.*?-->(.*?)<!-- tool:end -->", page, re.S).group(1)
+    # pas de cadenas hors ligne
+    outil = re.sub(r"<!-- gate:start.*?gate:end -->", "", outil, flags=re.S).replace('id="ck-app" hidden', 'id="ck-app"')
     core = lire(A / "ewon.js").split("/* ======================= Page ======================= */")[0]
     js = core + "\n" + lire(A / "ewon-check.js")
     assert "</script" not in js
