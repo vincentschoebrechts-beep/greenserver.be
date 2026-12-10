@@ -356,6 +356,65 @@ input.invalid { border-color: var(--led-red); background: color-mix(in srgb, var
 .ew-foot input { max-width: 22rem; font-family: "IBM Plex Mono", monospace; font-size: .93rem; }
 .ew-foot .err { font-size: .9rem; color: var(--ink); }
 
+/* ---------- eWon Security Check ---------- */
+.ck-drop { margin-top: 1.6rem; }
+.ck-drop .drop { margin-top: 0; }
+.ck-card { margin-top: 1.4rem; scroll-margin-top: 12px; }
+.ck-name { font-family: "Barlow Semi Condensed", sans-serif; font-weight: 700; font-size: 1.25rem; }
+.ck-top { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; justify-content: space-between; padding: 1.1rem 1rem 1rem; }
+.ck-counts { display: flex; flex-wrap: wrap; gap: .6rem 2rem; }
+.ck-n b { display: block; font-family: "Barlow Semi Condensed", sans-serif; font-size: 2.6rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.ck-n span { font-size: .95rem; color: var(--muted); }
+.ck-n.bad b { color: var(--ck-bad); }
+.ck-n.warn b { color: var(--ck-warn); }
+.ck-n.ok b { color: var(--green); }
+.ck-fw { width: 15rem; max-width: 100%; }
+/* front panel: one LED per point */
+.ck-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--rule); border-block: 1px solid var(--rule); }
+.ck-bank { background: var(--plate-2); padding: .55rem .9rem .5rem; }
+.ck-bank > span { font-size: .88rem; color: var(--muted); }
+.ck-bank > div { display: flex; flex-wrap: wrap; margin: .1rem 0 0 -.38rem; }
+.ck-bank button { background: none; border: 0; padding: .38rem; cursor: pointer; line-height: 0; border-radius: 3px; }
+.ck-bank button:hover { background: var(--rule); }
+.led.ask { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
+.ck-sec { padding: 1.1rem 1rem .3rem; border-bottom: 1px solid var(--rule); }
+.ck-sec h3 { margin: 0 0 .2rem; font-size: 1.3rem; }
+.ck-card details.ck-sec { padding: 0; border-top: 0; }
+.ck-card details.ck-sec summary { padding: .8rem 1rem; color: var(--ink); font-family: "Barlow Semi Condensed", sans-serif; font-weight: 700; font-size: 1.15rem; }
+.ck-card details.ck-sec .ck-list { padding: 0 1rem .4rem; }
+.ck-hint { margin: 0 0 .3rem; color: var(--muted); font-size: .95rem; }
+.ck-list { list-style: none; margin: 0; padding: 0; }
+.ck-row { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); gap: .9rem; padding: .75rem 0; margin: 0; border-top: 1px solid var(--rule); scroll-margin: 80px; }
+.ck-list > .ck-row:first-child { border-top: 0; }
+.ck-row p { margin: 0; max-width: 75ch; }
+.ck-t strong { font-size: 1.06rem; }
+.ck-g { color: var(--muted); font-size: .88rem; margin-left: .35rem; white-space: nowrap; }
+.ck-f { margin-top: .15rem !important; overflow-wrap: anywhere; }
+.ck-x { margin-top: .25rem !important; overflow-wrap: anywhere; }
+.ck-x b { font-weight: 600; color: var(--green); }
+.ck-mark, .ck-box { width: 1.6rem; height: 1.6rem; margin: 0; border-radius: 3px; display: grid; place-items: center; font: 700 1.05rem/1 "Barlow", system-ui, sans-serif; border: 2px solid var(--muted); }
+.ck-mark.bad { background: var(--ck-bad); border-color: var(--ck-bad); color: var(--field); }
+.ck-mark.warn { background: var(--led-amber); border-color: var(--led-amber); color: #231700; }
+.ck-mark.ok { border-color: var(--green); color: var(--green); }
+.ck-mark.na { border-color: var(--rule); color: var(--muted); }
+.ck-box { accent-color: var(--green); cursor: pointer; }
+@keyframes ck-hit { from { background: color-mix(in srgb, var(--led-amber) 35%, transparent); } }
+.ck-hit { animation: ck-hit 1.6s ease-out; }
+.ck-body > .ck-sec:last-child { border-bottom: 0; }
+.ck-table td, .ck-table th { padding-right: 1rem; font-variant-numeric: tabular-nums; }
+.ck-link { font: inherit; background: none; border: 0; padding: 0; color: var(--green); text-decoration: underline; text-underline-offset: .18em; cursor: pointer; }
+.ck-ip { max-width: 16rem; margin-bottom: 1rem; }
+.ck-cmd pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+:root { --ck-bad: #b3262c; --ck-warn: #8a5a00; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --ck-bad: #ff8a8d; --ck-warn: #f2b64a; } }
+:root[data-theme="dark"] { --ck-bad: #ff8a8d; --ck-warn: #f2b64a; }
+@media print {
+  body.ck-printing { --bg: #fff; --plate: #fff; --plate-2: #fff; --field: #fff; --ink: #000; --muted: #444; --rule: #bbb; --green: #17653f; --ck-bad: #b3262c; --ck-warn: #8a5a00; --code-bg: #f2f2f2; background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; font-size: 10.5pt; }
+  body.ck-printing .top, body.ck-printing .foot, body.ck-printing .page-head, body.ck-printing .ew-tool > *:not(#ck-list), body.ck-printing .ck-card:not(.ck-print), body.ck-printing .ew-x, body.ck-printing .ew-foot, body.ck-printing .ck-panel { display: none !important; }
+  body.ck-printing .ck-row { break-inside: avoid; }
+  body.ck-printing .ew-card { border: 0; margin: 0; overflow: visible; }
+}
+
 /* ---------- File exchange (panier commun) ---------- */
 .sh-tool [hidden] { display: none !important; }
 .sh-tool input[type="password"] {

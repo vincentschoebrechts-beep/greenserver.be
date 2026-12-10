@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eWon Security Check, greenserver.be</title>
+<meta name="description" content="Drop an eWon Flexy backup and see, point by point, what is safe and what isn't, with the value to set for each fix. Runs in your browser.">
+<meta property="og:title" content="eWon Security Check">
+<meta property="og:description" content="Drop an eWon Flexy backup and see, point by point, what is safe and what isn't, with the value to set for each fix. Runs in your browser.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://greenserver.be/ewon-check/">
+<link rel="canonical" href="https://greenserver.be/ewon-check/">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f3f4f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f2427" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="../assets/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap top-in">
+    <a class="brand" href="../"><span class="led on" aria-hidden="true"></span><span>greenserver<span class="tld">.be</span></span></a>
+    <nav aria-label="Main navigation">
+      <a href="../#tools" id="ck-tools" data-t="navTools">Tools</a>
+      <a href="?lang=fr" id="ck-lang" hreflang="fr" lang="fr">Français</a>
+    </nav>
+  </div>
+</header>
+<main>
+
+<!-- tool:start (repris tel quel dans la version hors ligne, voir outils/ewon_check/hors_ligne.py) -->
+<section class="page-head wrap">
+  <span class="state"><span class="led on" aria-hidden="true"></span><span data-t="state">Runs in your browser</span></span>
+  <h1 data-t="title">eWon Security Check</h1>
+  <p class="lead" data-t="lead">Drop an eWon Flexy backup: this page goes through it point by point and ticks what's safe and what isn't, with the value to set for each fix.</p>
+</section>
+
+<section class="wrap ew-tool">
+  <div class="panel tool ck-drop">
+    <label class="drop" id="ck-drop">
+      <input type="file" id="ck-files" multiple accept=".tar,.zip,.gz,.tgz,.txt,.bas">
+      <b data-t="dropTitle">Drop your eWon backups here</b>
+      <span data-t="dropHint">.tar (eBuddy or the Backup page), a .zip of backups, or config.txt, comcfg.txt and program.bas together.</span>
+    </label>
+    <div class="ew-toolbar">
+      <button type="button" class="btn ghost small" id="ck-demo" data-t="demo">See an example</button>
+    </div>
+  </div>
+  <p class="small muted prose" data-t="privacy">Your files never leave your computer: this page reads them locally. The passwords it finds are pointed out, never displayed.</p>
+
+  <div id="ck-fleet"></div>
+  <div id="ck-list"></div>
+
+  <h2 id="ck-test" data-t="testTitle">Then test the eWon itself</h2>
+  <p class="prose" data-t="testLead">A backup shows the settings, not what really answers on the network. This command tries the usual eWon ports. Paste it into PowerShell on a PC connected to the LAN side, then again from the WAN side with the WAN address.</p>
+  <div class="panel">
+    <div class="field ck-ip">
+      <label for="ck-ip" data-t="ipLabel">eWon address</label>
+      <input id="ck-ip" type="text" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="cmd-box ck-cmd"><pre id="ck-cmd"></pre><button type="button" class="copy" id="ck-copy" data-t="copy">Copy</button></div>
+    <p class="small muted" data-t="testNote">From the LAN, only the web page (80) and the services you use should be open. From the WAN, nothing should be. Test the eWon only: scanning a PLC in production can stop it.</p>
+  </div>
+
+  <h2 data-t="aboutTitle">Where the rules come from</h2>
+  <p class="prose" data-t="about">Rules checked on 10 December 2026 against the HMS Networks documentation and security advisories. A clean result doesn't prove that an eWon is secure: it means none of these known weak points was found.</p>
+  <ul class="prose">
+    <li><a href="https://www.hms-networks.com/cybersecurity">HMS Networks, Cyber security advisories</a></li>
+    <li><a href="https://www.hms-networks.com/support/tech-support/kb-articles/27421451305746-Ewon-Flexy---Cosy131---Feature-Changes-Introduced-in-Firmware-15-0">HMS Networks, Feature changes introduced in firmware 15.0</a></li>
+    <li><a href="https://www.hms-networks.com/support/tech-support/kb-articles/19393244940818-How-to-block-all-the-unused-Ewon-Flexy-Cosy131-Cosy--services-on-the-LAN--WAN-and-or-VPN-interface">HMS Networks, How to block the unused eWon services</a></li>
+  </ul>
+</section>
+<!-- tool:end -->
+</main>
+<footer class="foot">
+  <div class="wrap">
+    <span>greenserver.be, 2026</span>
+    <span data-t="footer">No cookies, no visitor tracking, fonts served from this site.</span>
+  </div>
+</footer>
+<script src="../assets/ewon.js" defer></script>
+<script src="../assets/ewon-check.js" defer></script>
+</body>
+</html>
