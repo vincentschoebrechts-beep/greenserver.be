@@ -165,6 +165,7 @@ const EwonCheck = (() => {
 
   /* ---------- small helpers ---------- */
   const ipNum = (s) => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s || ""); return m ? ((+m[1] << 24) | (+m[2] << 16) | (+m[3] << 8) | +m[4]) >>> 0 : 0; };
+  const isPrivate = (n) => (n >>> 24) === 10 || (n >>> 20) === 0xAC1 || (n >>> 16) === 0xC0A8 || (n >>> 16) === 0xA9FE || (n >>> 22) === 0x191;
   function parseFw(v) { const m = FW_RE.exec(v || ""); return m ? [+m[1], +m[2], +m[3]] : null; }
   function cmpFw(a, b) { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; }
   const secretState = (v) => !v ? "empty" : /^#_[1-5]_/.test(v) ? "old" : /^#_\d+_/.test(v) ? "enc" : "clear";
@@ -203,9 +204,6 @@ const EwonCheck = (() => {
     else put("logins", "acc", dv.logins.worst >= 5 ? "warn" : "ok", dv.logins);
 
     /* Internet side */
-    const prot = com("WANItfProt");
-    put("wan", "wan", prot === undefined ? "na" : wanOpen ? "bad" : "ok",
-      { v: prot, lines: sets.filter((x) => /^wanitfprot$/i.test(x.param) && x.literal === "2").map((x) => x.line) });
     const rules = [];
     if (com("ProxyEnabled") === "1") for (let i = 1; i <= 10; i++) {
       const proto = com("ProxyProto" + i), side = com("ProxySide" + i);
@@ -214,11 +212,21 @@ const EwonCheck = (() => {
     }
     const inward = rules.filter((r) => r.side === "1"), outward = rules.filter((r) => r.side === "2");
     const ext = com("ProxyExtItf"), nat = com("NAT11Itf");
+    const natWan = nat === "2", fwdWan = inward.length > 0 && ext !== "2";
+    // a WAN that leads straight to the Internet: modem, ADSL or a public fixed address
+    const wanIp = com("UseBOOTP2") === "0" && com("WANCnx") === "2" ? ipNum(com("EthIpAddr2")) : 0;
+    const inet = /^[13]$/.test(com("WANCnx") || "") || (fwdWan && ext === "1") || (wanIp !== 0 && !isPrivate(wanIp));
+    // WANItfProt 2 is the only way to let the customer's network in: not a fault when something here needs it
+    const prot = com("WANItfProt"), wanNeeded = wanOpen && (natWan || fwdWan);
+    put("wan", "wan", prot === undefined ? "na" : !wanOpen ? "ok" : wanNeeded && !inet ? "warn" : "bad", {
+      v: prot, c: !wanNeeded ? "plain" : inet ? "inet" : "needed", natWan, ports: fwdWan ? inward.map((r) => r.port) : [],
+      lines: sets.filter((x) => /^wanitfprot$/i.test(x.param) && x.literal === "2").map((x) => x.line),
+      modbus: sys("MbsSlaveEn") === "1" && dv.tags.some((t) => t.MbsTcpEnabled === "1"),
+      swap: inward.length > 0 && sets.some((x) => /^proxyextitf$/i.test(x.param) && x.literal !== "2") });
     if (!dv.com) put("fwd", "wan", "na");
     else {
-      const natWan = nat === "2", list = inward.map((r) => ({ port: r.port, to: r.host + ":" + r.to }));
-      const exposed = natWan || (inward.length > 0 && ext !== "2");
-      put("fwd", "wan", exposed ? (wanOpen ? "bad" : "warn") : "ok", { list, natWan, vpn: ext === "2", wanOpen });
+      const list = inward.map((r) => ({ port: r.port, to: r.host + ":" + r.to }));
+      put("fwd", "wan", natWan || fwdWan ? (wanOpen && inet ? "bad" : "warn") : "ok", { list, natWan, vpn: ext === "2", wanOpen });
     }
     flag("out", "wan", com("FwrdToWAN"), "1", "warn");
     flag("tf", "wan", com("RTEnAuthRt"), "0", "bad");
@@ -295,7 +303,7 @@ const EwonCheck = (() => {
     /* BASIC script */
     const secrets = findSecrets(dv.scripts);
     put("secrets", "bas", !hasScript ? "na" : secrets.length ? "bad" : "ok", { list: secrets });
-    const opens = sets.filter((x) => x.literal !== null && OPENERS[x.param.toLowerCase()] && OPENERS[x.param.toLowerCase()][0](x.literal));
+    const opens = sets.filter((x) => x.literal !== null && !(wanNeeded && !inet && /^wanitfprot$/i.test(x.param)) && OPENERS[x.param.toLowerCase()] && OPENERS[x.param.toLowerCase()][0](x.literal));
     put("reopen", "bas", !hasScript ? "na" : opens.length ? (opens.some((x) => OPENERS[x.param.toLowerCase()][1]) ? "bad" : "warn") : "ok", { list: opens });
     const dyn = [];
     for (const x of sets) if (x.literal === null && !/^(identification|information)$/i.test(x.param) && !dyn.some((k) => k.toLowerCase() === x.param.toLowerCase())) dyn.push(x.param);
@@ -495,11 +503,14 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       cors: { t: "No other website can call the eWon", x: "Another website can call the eWon", found: (d, s) => s === "ok" ? "" : "CORSAllowedHosts allows: " + d.v, fix: () => "Empty CORSAllowedHosts (SYS cfg) unless a web application needs it." },
       logins: { t: "No break-in attempt in the login log", x: "Repeated login failures in the log", found: (d, s) => d.fails + " failed logins, " + d.oks + " successful. " + (s === "warn" ? "Up to " + d.worst + " failures in a row." : "Never more than " + d.worst + " failures in a row."),
         fix: () => "Find out who tried, and change the passwords if nobody knows." },
-      wan: { t: "The WAN side is closed", x: "The WAN side is open", found: (d, s) => s === "bad" ? "WANItfProt is 2: everything is let in from the WAN." : "WANItfProt is " + d.v + ": only the VPN and replies get in" + (d.v === "3" ? ", plus ping." : "."),
-        fix: (d) => "Set WANItfProt to 1 (COM cfg)." + (d.lines.length ? " Change it in the BASIC script first (" + (d.lines.length > 1 ? "lines " : "line ") + lines(d.lines, "and") + "): it sets it back to 2." : "") },
+      wan: { t: "The WAN side is closed", x: (d) => d.c === "needed" ? "The WAN side is open, needed here" : "The WAN side is open",
+        found: (d, s) => s !== "ok" ? (d.c === "plain" ? "WANItfProt is 2: everything is let in from the WAN, and nothing in this backup seems to need it." : "WANItfProt is 2, needed here for " + join([d.ports.length ? "the forwarding of port " + join(d.ports, "and") : "", d.natWan ? "the 1:1 NAT" : ""].filter(Boolean), "and") + (d.c === "inet" ? ". But this WAN may be reachable from the Internet (4G, ADSL or public address)." : ".")) : "WANItfProt is " + d.v + ": only the VPN and replies get in" + (d.v === "3" ? ", plus ping." : "."),
+        fix: (d) => d.c === "needed" ? "Keep it, but have the customer's IT let in only the PCs that need it." + (d.natWan ? "" : " If these PCs can go through Talk2M instead, set ProxyExtItf to 2 and WANItfProt to 1.")
+          : (d.c === "inet" ? "Move this access to the VPN" + (d.natWan ? "" : " (ProxyExtItf to 2)") + ", then set WANItfProt to 1 (COM cfg)." : "Set WANItfProt to 1 (COM cfg) and restart.") + (d.lines.length ? " Change it in the BASIC script first (" + (d.lines.length > 1 ? "lines " : "line ") + lines(d.lines, "and") + "): it sets it back to 2." : "") +
+            (d.c === "plain" && (d.modbus || d.swap) ? " Keep 2 only if " + join([d.modbus ? "the customer reads Modbus TCP through the WAN address" : "", d.swap ? "the script switches the forwarding to the WAN" : ""].filter(Boolean), "or if") + "." : "") },
       fwd: { t: "No machine is exposed to the WAN", x: "A machine is exposed to the WAN",
-        found: (d, s) => s === "ok" ? (d.list.length ? "Port " + fwd(d.list, " leads to ") + ", through the VPN only." : "No port forwarding.") : (d.natWan ? "1:1 NAT is on for the WAN. " : "") + (d.list.length && !d.vpn ? "From the WAN, port " + fwd(d.list, " leads to ") + ". " : "") + (s === "warn" ? "For now, the WAN protection blocks it." : ""),
-        fix: (d) => d.natWan ? "Set NAT11Itf to 0 or 1 (COM cfg)." : "Set ProxyExtItf to 2 so it only works through the VPN, or delete the rule." },
+        found: (d, s) => s === "ok" ? (d.list.length ? "Port " + fwd(d.list, " leads to ") + ", through the VPN only." : "No port forwarding.") : (d.natWan ? "1:1 NAT is on for the WAN. " : "") + (d.list.length && !d.vpn ? "From the WAN, port " + fwd(d.list, " leads to ") + ". " : "") + (d.wanOpen ? "" : "For now, the WAN protection blocks it."),
+        fix: (d, s) => s === "warn" && d.wanOpen ? "If this access is useful, have the customer's IT let in only the PCs that need it. Otherwise, remove it." : d.natWan ? "Set NAT11Itf to 0 or 1 (COM cfg)." : "Set ProxyExtItf to 2 so it only works through the VPN, or delete the rule." },
       out: { t: "LAN machines can't go out to the Internet", x: "LAN machines can go out to the Internet", found: (d, s) => s === "warn" ? "FwrdToWAN is 1: every machine behind the eWon can go out through it." : "", fix: () => "Set FwrdToWAN to 0 (COM cfg), unless a machine needs it." },
       tf: { t: "Transparent forwarding asks for a password", x: "Transparent forwarding asks for no password", found: (d, s) => s === "bad" ? "RTEnAuthRt is 0." : "", fix: () => "Set RTEnAuthRt to 1 (COM cfg)." },
       nets: { t: "LAN and WAN are two separate networks", x: "LAN and WAN are the same network", found: (d) => "LAN " + d.lan + ", WAN " + d.wan + ".", fix: () => "Give the machine LAN and the customer's network two different address ranges." },
@@ -549,11 +560,14 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       cors: { t: "Aucun autre site web ne peut appeler l'eWon", x: "Un autre site web peut appeler l'eWon", found: (d, s) => s === "ok" ? "" : "CORSAllowedHosts autorise : " + d.v, fix: () => "Videz CORSAllowedHosts (SYS cfg), sauf si une application web en a besoin." },
       logins: { t: "Aucune tentative d'intrusion dans le journal", x: "Échecs de connexion répétés dans le journal", found: (d, s) => d.fails + " connexions ratées, " + d.oks + " réussies. " + (s === "warn" ? "Jusqu'à " + d.worst + " échecs de suite." : "Jamais plus de " + d.worst + " échecs de suite."),
         fix: () => "Cherchez qui a essayé, et changez les mots de passe si personne ne sait." },
-      wan: { t: "Le côté WAN est fermé", x: "Le côté WAN est ouvert", found: (d, s) => s === "bad" ? "WANItfProt est à 2 : tout peut entrer par le WAN." : "WANItfProt est à " + d.v + " : seuls le VPN et les réponses entrent" + (d.v === "3" ? ", plus le ping." : "."),
-        fix: (d) => "Mettez WANItfProt à 1 (COM cfg)." + (d.lines.length ? " Corrigez d'abord le script BASIC (" + (d.lines.length > 1 ? "lignes " : "ligne ") + lines(d.lines, "et") + ") : il le remet à 2." : "") },
+      wan: { t: "Le côté WAN est fermé", x: (d) => d.c === "needed" ? "Le côté WAN est ouvert, nécessaire ici" : "Le côté WAN est ouvert",
+        found: (d, s) => s !== "ok" ? (d.c === "plain" ? "WANItfProt est à 2 : tout peut entrer par le WAN, et rien dans ce backup ne semble en avoir besoin." : "WANItfProt est à 2, nécessaire ici pour " + join([d.ports.length ? "la redirection du port " + join(d.ports, "et") : "", d.natWan ? "le NAT 1:1" : ""].filter(Boolean), "et") + (d.c === "inet" ? ". Mais ce WAN peut être joignable depuis Internet (4G, ADSL ou adresse publique)." : ".")) : "WANItfProt est à " + d.v + " : seuls le VPN et les réponses entrent" + (d.v === "3" ? ", plus le ping." : "."),
+        fix: (d) => d.c === "needed" ? "Gardez-le, mais demandez à l'IT du client de n'autoriser que les PC qui en ont besoin." + (d.natWan ? "" : " Si ces PC peuvent passer par Talk2M, mettez ProxyExtItf à 2 et WANItfProt à 1.")
+          : (d.c === "inet" ? "Faites passer cet accès par le VPN" + (d.natWan ? "" : " (ProxyExtItf à 2)") + ", puis mettez WANItfProt à 1 (COM cfg)." : "Mettez WANItfProt à 1 (COM cfg) et redémarrez.") + (d.lines.length ? " Corrigez d'abord le script BASIC (" + (d.lines.length > 1 ? "lignes " : "ligne ") + lines(d.lines, "et") + ") : il le remet à 2." : "") +
+            (d.c === "plain" && (d.modbus || d.swap) ? " Gardez 2 seulement si " + join([d.modbus ? "le client lit le Modbus TCP par l'adresse WAN" : "", d.swap ? "le script bascule la redirection sur le WAN" : ""].filter(Boolean), "ou si") + "." : "") },
       fwd: { t: "Aucune machine n'est exposée sur le WAN", x: "Une machine est exposée sur le WAN",
-        found: (d, s) => s === "ok" ? (d.list.length ? "Le port " + fwd(d.list, " mène à ") + ", par le VPN uniquement." : "Aucune redirection de port.") : (d.natWan ? "Le NAT 1:1 est activé sur le WAN. " : "") + (d.list.length && !d.vpn ? "Depuis le WAN, le port " + fwd(d.list, " mène à ") + ". " : "") + (s === "warn" ? "Pour l'instant, la protection WAN le bloque." : ""),
-        fix: (d) => d.natWan ? "Mettez NAT11Itf à 0 ou 1 (COM cfg)." : "Mettez ProxyExtItf à 2 pour que ça ne passe que par le VPN, ou supprimez la règle." },
+        found: (d, s) => s === "ok" ? (d.list.length ? "Le port " + fwd(d.list, " mène à ") + ", par le VPN uniquement." : "Aucune redirection de port.") : (d.natWan ? "Le NAT 1:1 est activé sur le WAN. " : "") + (d.list.length && !d.vpn ? "Depuis le WAN, le port " + fwd(d.list, " mène à ") + ". " : "") + (d.wanOpen ? "" : "Pour l'instant, la protection WAN le bloque."),
+        fix: (d, s) => s === "warn" && d.wanOpen ? "Si cet accès sert, demandez à l'IT du client de n'autoriser que les PC qui en ont besoin. Sinon, supprimez-le." : d.natWan ? "Mettez NAT11Itf à 0 ou 1 (COM cfg)." : "Mettez ProxyExtItf à 2 pour que ça ne passe que par le VPN, ou supprimez la règle." },
       out: { t: "Les machines du LAN ne sortent pas sur Internet", x: "Les machines du LAN sortent sur Internet", found: (d, s) => s === "warn" ? "FwrdToWAN est à 1 : toutes les machines derrière l'eWon peuvent sortir par lui." : "", fix: () => "Mettez FwrdToWAN à 0 (COM cfg), sauf si une machine en a besoin." },
       tf: { t: "Le transfert transparent demande un mot de passe", x: "Le transfert transparent ne demande pas de mot de passe", found: (d, s) => s === "bad" ? "RTEnAuthRt est à 0." : "", fix: () => "Mettez RTEnAuthRt à 1 (COM cfg)." },
       nets: { t: "Le LAN et le WAN sont deux réseaux distincts", x: "Le LAN et le WAN sont sur le même réseau", found: (d) => "LAN " + d.lan + ", WAN " + d.wan + ".", fix: () => "Donnez deux plages d'adresses différentes au LAN de la machine et au réseau du client." },
@@ -604,7 +618,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       const P = POINTS[lang][c.id];
       const s = c.s === "ask" && it.ticks.has(c.id) ? "ok" : c.s;
       const show = c.s !== "na";
-      return { id: c.id, group: c.group, s, asked: c.s === "ask" && c.id !== "fw", title: (c.s === "bad" || c.s === "warn") && P.x ? P.x : P.t,
+      return { id: c.id, group: c.group, s, asked: c.s === "ask" && c.id !== "fw", title: (c.s === "bad" || c.s === "warn") && P.x ? (typeof P.x === "function" ? P.x(c.d) : P.x) : P.t,
                found: show && P.found ? P.found(c.d, c.s) : "", fix: show && c.s !== "ok" && P.fix ? P.fix(c.d, c.s) : "" };
     });
   }
