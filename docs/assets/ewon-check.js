@@ -171,7 +171,8 @@ const EwonCheck = (() => {
 
   /* ---------- the checks ----------
      Each returns { id, group, s, d }. s: "bad" not safe, "warn" to improve, "ask" for the user to confirm, "ok", "na" not visible. */
-  function evaluate(dv, fwTyped) {
+  // cleaned: the user says the passwords were replaced by the Backup Cleaner, so clear ones are expected
+  function evaluate(dv, fwTyped, cleaned) {
     const out = [];
     const put = (id, group, s, d) => out.push({ id, group, s, d: d || {} });
     const com = (k) => dv.com ? dv.com.get(k) : undefined;
@@ -185,7 +186,8 @@ const EwonCheck = (() => {
     else {
       const adm = dv.users.find((u) => /^adm$/i.test(u.Login));
       const st = adm ? secretState(adm.Password) : "unknown";
-      if (st === "clear" && /^adm$/i.test(adm.Password)) put("adm", "acc", "warn", { c: "default" });
+      if (st === "clear" && cleaned) put("adm", "acc", "ask", { c: "cleaned" });
+      else if (st === "clear" && /^adm$/i.test(adm.Password)) put("adm", "acc", "warn", { c: "default" });
       else put("adm", "acc", "ask", { c: st });
       if (!dv.users.length) put("users", "acc", "na");
       else if (dv.users.length === 1) put("users", "acc", "warn", { c: "one", login: dv.users[0].Login });
@@ -285,7 +287,7 @@ const EwonCheck = (() => {
     put("ports", "srv", "ask");
 
     /* Talk2M */
-    const vk = com("VPNSecretKey"), tk = com("T2MKey");
+    const vk = cleaned && !/PRIVATE KEY/.test(com("VPNSecretKey") || "") ? "" : com("VPNSecretKey"), tk = com("T2MKey");
     if (!dv.com) put("t2mkey", "t2m", "na");
     else put("t2mkey", "t2m", secretState(vk) === "clear" ? "bad" : (tk || "").trim() ? "bad" : "ok", { c: secretState(vk) === "clear" ? "vpn" : "global" });
     put("t2m2fa", "t2m", "ask"); put("t2mfw", "t2m", "ask"); put("t2musers", "t2m", "ask"); put("ecatcher", "t2m", "ask");
@@ -315,7 +317,9 @@ const EwonCheck = (() => {
     const count = (v) => { const st = secretState(v); if (st === "clear") nClear++; else if (st === "old") nOld++; };
     for (const k of PASSWORD_PARAMS) { count(sys(k)); count(com(k)); }
     dv.users.forEach((u) => count(u.Password));
-    put("file", "dev", nClear || nOld || dv.keys.length ? "warn" : "ok", { nClear, nOld, keys: dv.keys });
+    const replaced = cleaned ? nClear : 0;
+    nClear -= replaced;
+    put("file", "dev", nClear || nOld || dv.keys.length ? "warn" : "ok", { nClear, nOld, keys: dv.keys, replaced });
     put("addon", "dev", dv.addons.length ? "ask" : "ok", { list: dv.addons });
     put("clock", "dev", sys("NtpEnable") === undefined ? "na" : sys("NtpEnable") === "1" ? "ok" : "warn", { tz: sys("Timezone") || "" });
     return out;
@@ -418,6 +422,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       lead: "Drop an eWon Flexy backup: this page goes through it point by point and ticks what's safe and what isn't, with the value to set for each fix.",
       dropTitle: "Drop your eWon backups here",
       dropHint: ".tar (eBuddy or the Backup page), a .zip of backups, or config.txt, comcfg.txt and program.bas together.",
+      cleaned: "These backups went through the Backup Cleaner (passwords replaced)", cleanedShort: "passwords replaced by the Backup Cleaner",
       demo: "See an example", privacy: "Your files never leave your computer: this page reads them locally. The passwords it finds are pointed out, never displayed.",
       testTitle: "Then test the eWon itself",
       testLead: "A backup shows the settings, not what really answers on the network. This command tries the usual eWon ports. Paste it into PowerShell on a PC connected to the LAN side, then again from the WAN side with the WAN address.",
@@ -443,6 +448,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       lead: "Déposez le backup d'un eWon Flexy : cette page le passe en revue point par point et coche ce qui est sûr et ce qui ne l'est pas, avec la valeur à mettre pour chaque correction.",
       dropTitle: "Déposez vos backups eWon ici",
       dropHint: "Un .tar (eBuddy ou la page Backup), un .zip de backups, ou config.txt, comcfg.txt et program.bas ensemble.",
+      cleaned: "Ces backups sont passés par le Backup Cleaner (mots de passe remplacés)", cleanedShort: "mots de passe remplacés par le Backup Cleaner",
       demo: "Voir un exemple", privacy: "Vos fichiers ne quittent jamais votre ordinateur : cette page les lit sur place. Les mots de passe trouvés sont signalés, jamais affichés.",
       testTitle: "Ensuite, testez l'eWon lui-même",
       testLead: "Un backup montre les réglages, pas ce qui répond vraiment sur le réseau. Cette commande essaie les ports habituels d'un eWon. Collez-la dans PowerShell sur un PC branché côté LAN, puis recommencez côté WAN avec l'adresse WAN.",
@@ -479,8 +485,8 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
   const POINTS = {
     en: {
       adm: { t: "The adm password is strong and used on this eWon only", x: "The adm password is the factory one",
-        found: (d) => d.c === "default" ? "In this file, adm's password is adm, the factory default." : d.c === "clear" ? "It's in clear in this file." : d.c === "old" || d.c === "enc" ? "It's encrypted in the backup, so this page can't judge it." : "config.txt isn't in this file.",
-        fix: (d, s) => s === "warn" ? "Normal after the Backup Cleaner. Change it as soon as the file is restored." : "" },
+        found: (d) => d.c === "cleaned" ? "Replaced by the Backup Cleaner, so this page can't judge the real one." : d.c === "default" ? "In this file, adm's password is adm, the factory default." : d.c === "clear" ? "It's in clear in this file." : d.c === "old" || d.c === "enc" ? "It's encrypted in the backup, so this page can't judge it." : "config.txt isn't in this file.",
+        fix: (d, s) => s === "warn" ? "Change it. If this backup went through the Backup Cleaner, tick the box under the drop area." : "" },
       users: { t: "Each person has their own account", x: "The accounts are shared or have too many rights",
         found: (d, s) => s === "ok" ? d.n + " accounts." : d.c === "one" ? "Only one account, “" + d.login + "”: the log can't tell who did what." : "All " + d.n + " accounts have every right.",
         fix: () => "Create one account per person, with only the rights they need." },
@@ -527,14 +533,14 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       fw: { t: "The firmware has the March 2026 fixes", x: "The firmware is too old", found: (d, s) => s === "ask" ? (d.bad ? "This version number isn't recognised." : "The backup doesn't say which firmware runs on it.") : s === "bad" ? d.v + " is older than " + d.min + ": code can be run on it without logging in (CVE-2026-25823)." : d.v + ".",
         fix: (d, s) => s === "ask" ? "Type it in the Firmware box above." : "Update to " + (d.min || "15.0s4") + " or later." },
       sdusb: { t: "An SD card or USB stick can't reconfigure it", x: "An SD card or USB stick can reconfigure it", found: (d, s) => s === "warn" ? join(d.list, "and") + (d.list.length > 1 ? " are" : " is") + " on: whoever opens the cabinet can load a configuration." : "", fix: (d) => "Set " + join(d.list, "and") + " to 0 (COM cfg), or lock the cabinet." },
-      file: { t: "The backup file can't be misused", x: "The backup file holds readable secrets", found: (d, s) => s === "ok" ? "" : "It holds " + join([d.nClear ? d.nClear + " password" + (d.nClear > 1 ? "s" : "") + " in clear" : "", d.nOld ? d.nOld + " encrypted with the old key, the same for all eWons" : "", d.keys.length ? "a private key (" + d.keys.join(", ") + ")" : ""].filter(Boolean), "and") + ".", fix: () => "Keep it off email and shared folders, and delete the copies." },
+      file: { t: "The backup file can't be misused", x: "The backup file holds readable secrets", found: (d, s) => s === "ok" ? (d.replaced ? "Passwords replaced by the Backup Cleaner." : "") : "It holds " + join([d.nClear ? d.nClear + " password" + (d.nClear > 1 ? "s" : "") + " in clear" : "", d.nOld ? d.nOld + " encrypted with the old key, the same for all eWons" : "", d.keys.length ? "a private key (" + d.keys.join(", ") + ")" : ""].filter(Boolean), "and") + ".", fix: () => "Keep it off email and shared folders, and delete the copies." },
       addon: { t: "Java add-ons ask for a login", found: (d, s) => s === "ok" ? "No Java add-on in the backup." : "Found: " + d.list.join(", ") + ". Open its page in a private window: it must ask for a password." },
       clock: { t: "The clock is set by a time server", x: "The clock isn't set by a time server", found: (d, s) => s === "warn" ? "NtpEnable is 0: the log dates can't be trusted." : d.tz ? "Time zone: " + d.tz + "." : "", fix: () => "Set NtpEnable to 1 (SYS cfg)." }
     },
     fr: {
       adm: { t: "Le mot de passe adm est solide et propre à cet eWon", x: "Le mot de passe adm est celui d'usine",
-        found: (d) => d.c === "default" ? "Dans ce fichier, le mot de passe d'adm est adm, celui d'usine." : d.c === "clear" ? "Il est en clair dans ce fichier." : d.c === "old" || d.c === "enc" ? "Il est chiffré dans le backup : cette page ne peut pas le juger." : "config.txt n'est pas dans ce fichier.",
-        fix: (d, s) => s === "warn" ? "Normal après le Backup Cleaner. Changez-le dès que le fichier est restauré." : "" },
+        found: (d) => d.c === "cleaned" ? "Remplacé par le Backup Cleaner : cette page ne peut pas juger le vrai." : d.c === "default" ? "Dans ce fichier, le mot de passe d'adm est adm, celui d'usine." : d.c === "clear" ? "Il est en clair dans ce fichier." : d.c === "old" || d.c === "enc" ? "Il est chiffré dans le backup : cette page ne peut pas le juger." : "config.txt n'est pas dans ce fichier.",
+        fix: (d, s) => s === "warn" ? "Changez-le. Si ce backup est passé par le Backup Cleaner, cochez la case sous la zone de dépôt." : "" },
       users: { t: "Chaque personne a son propre compte", x: "Les comptes sont partagés ou ont trop de droits",
         found: (d, s) => s === "ok" ? d.n + " comptes." : d.c === "one" ? "Un seul compte, « " + d.login + " » : le journal ne dit pas qui a fait quoi." : "Les " + d.n + " comptes ont tous les droits.",
         fix: () => "Créez un compte par personne, avec seulement les droits nécessaires." },
@@ -581,7 +587,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
       fw: { t: "Le firmware contient les correctifs de mars 2026", x: "Le firmware est trop ancien", found: (d, s) => s === "ask" ? (d.bad ? "Ce numéro de version n'est pas reconnu." : "Le backup ne dit pas quel firmware tourne.") : s === "bad" ? d.v + " est plus ancien que " + d.min + " : on peut y exécuter du code sans se connecter (CVE-2026-25823)." : d.v + ".",
         fix: (d, s) => s === "ask" ? "Tapez-le dans la case Firmware ci-dessus." : "Passez en " + (d.min || "15.0s4") + " ou plus." },
       sdusb: { t: "Une carte SD ou une clé USB ne peut pas le reconfigurer", x: "Une carte SD ou une clé USB peut le reconfigurer", found: (d, s) => s === "warn" ? join(d.list, "et") + (d.list.length > 1 ? " sont actifs" : " est actif") + " : qui ouvre l'armoire peut charger une configuration." : "", fix: (d) => "Mettez " + join(d.list, "et") + " à 0 (COM cfg), ou fermez l'armoire à clé." },
-      file: { t: "Le fichier de backup est sans danger", x: "Le fichier de backup contient des secrets lisibles", found: (d, s) => s === "ok" ? "" : "Il contient " + join([d.nClear ? d.nClear + " mot" + (d.nClear > 1 ? "s" : "") + " de passe en clair" : "", d.nOld ? d.nOld + " chiffrés avec l'ancienne clé, commune à tous les eWon" : "", d.keys.length ? "une clé privée (" + d.keys.join(", ") + ")" : ""].filter(Boolean), "et") + ".", fix: () => "Ne l'envoyez pas par mail, ne le laissez pas dans un dossier partagé, et supprimez les copies." },
+      file: { t: "Le fichier de backup est sans danger", x: "Le fichier de backup contient des secrets lisibles", found: (d, s) => s === "ok" ? (d.replaced ? "Mots de passe remplacés par le Backup Cleaner." : "") : "Il contient " + join([d.nClear ? d.nClear + " mot" + (d.nClear > 1 ? "s" : "") + " de passe en clair" : "", d.nOld ? d.nOld + " chiffrés avec l'ancienne clé, commune à tous les eWon" : "", d.keys.length ? "une clé privée (" + d.keys.join(", ") + ")" : ""].filter(Boolean), "et") + ".", fix: () => "Ne l'envoyez pas par mail, ne le laissez pas dans un dossier partagé, et supprimez les copies." },
       addon: { t: "Les add-ons Java demandent un mot de passe", found: (d, s) => s === "ok" ? "Aucun add-on Java dans le backup." : "Trouvé : " + d.list.join(", ") + ". Ouvrez sa page en navigation privée : elle doit demander un mot de passe." },
       clock: { t: "L'heure est réglée par un serveur", x: "L'heure n'est pas réglée par un serveur", found: (d, s) => s === "warn" ? "NtpEnable est à 0 : les dates du journal ne sont pas fiables." : d.tz ? "Fuseau horaire : " + d.tz + "." : "", fix: () => "Mettez NtpEnable à 1 (SYS cfg)." }
     }
@@ -594,7 +600,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
   let seq = 0;
 
   function results(it) {
-    return EwonCheck.evaluate(it.dv, it.fw).map((c) => {
+    return EwonCheck.evaluate(it.dv, it.fw, $("#ck-cleaned").checked).map((c) => {
       const P = POINTS[lang][c.id];
       const s = c.s === "ask" && it.ticks.has(c.id) ? "ok" : c.s;
       const show = c.s !== "na";
@@ -669,7 +675,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
   function reportText(it) {
     const res = results(it), n = tally(res);
     const d = new Date(), date = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-    const out = [U.title + " : " + nameOf(it) + ", " + date, it.label + (it.fw ? ", " + U.fw + " " + it.fw : ""),
+    const out = [U.title + " : " + nameOf(it) + ", " + date, it.label + (it.fw ? ", " + U.fw + " " + it.fw : "") + ($("#ck-cleaned").checked ? ", " + U.cleanedShort : ""),
       ["bad", "warn", "ask", "ok"].map((s) => U.st[s] + " " + n[s]).join(", ")];
     const box = { bad: "[X]", warn: "[!]", ask: "[ ]", ok: "[v]", na: "[-]" };
     for (const s of ORDER) {
@@ -789,6 +795,7 @@ if (typeof module !== "undefined") module.exports = EwonCheck;
     render();
   }
   $("#ck-files").addEventListener("change", (e) => { const l = [...e.target.files]; e.target.value = ""; handle(l); });
+  $("#ck-cleaned").addEventListener("change", () => items.forEach((it) => { if (!it.error) draw(it); }));
   $("#ck-demo").addEventListener("click", () => { for (let i = items.length; i--;) if (items[i].demo) items.splice(i, 1); add("", EwonCheck.demo(), true); ipTyped = false; render(); });
   const drop = $("#ck-drop");
   ["dragenter", "dragover"].forEach((t) => window.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));

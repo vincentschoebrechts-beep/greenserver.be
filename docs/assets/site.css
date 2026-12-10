@@ -359,6 +359,8 @@ input.invalid { border-color: var(--led-red); background: color-mix(in srgb, var
 /* ---------- eWon Security Check ---------- */
 .ck-drop { margin-top: 1.6rem; }
 .ck-drop .drop { margin-top: 0; }
+.ck-opt { display: flex; align-items: flex-start; gap: .55rem; flex: 1 1 18rem; cursor: pointer; font-size: .97rem; }
+.ck-opt input { width: 1.15rem; height: 1.15rem; margin: .18rem 0 0; flex: none; accent-color: var(--green); cursor: pointer; }
 .ck-card { margin-top: 1.4rem; scroll-margin-top: 12px; }
 .ck-name { font-family: "Barlow Semi Condensed", sans-serif; font-weight: 700; font-size: 1.25rem; }
 .ck-top { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: flex-start; justify-content: space-between; padding: 1.1rem 1rem 1rem; }
