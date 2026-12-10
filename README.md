@@ -58,6 +58,12 @@ git commit -m "Formation SAP : …"
 git push
 ```
 
+## Compteur de visites
+
+`docs/assets/compteur.js` compte les visites avec GoatCounter (gratuit, sans cookies), comme sur baybonnet7.be. Les chiffres se lisent sur https://greenserver.goatcounter.com, jamais sur le site. Le code est servi par le site lui-même, pour qu'aucun script extérieur ne tourne à côté des outils.
+
+Les espaces privés (`/files/`, `/share/`) et la page d'erreur ne sont pas comptés. Pour ne pas compter ses propres visites : ouvrir https://greenserver.be/#toggle-goatcounter une fois par navigateur. Une nouvelle page doit contenir `<script src="../assets/compteur.js" defer></script>` avant `</body>`.
+
 ## Panier commun (`/share/`)
 
 La page est statique, mais les fichiers ne peuvent pas être stockés sur GitHub Pages. Ils vont dans un Worker Cloudflare gratuit avec un espace KV : 25 Mo par fichier, 1 Go au total, environ 1000 dépôts par jour. Le code du Worker est dans `outils/panier-commun/worker.js`. Le mot de passe est un secret Cloudflare : il n'est jamais dans le dépôt, et on le change sans toucher au code.

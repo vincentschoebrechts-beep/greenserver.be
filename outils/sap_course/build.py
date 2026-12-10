@@ -148,10 +148,11 @@ def page(lang, path, other_path, title, description, body, scripts=False):
 <footer class="foot">
   <div class="wrap">
     <span>greenserver.be, 2026</span>
-    <span>{'No cookies, no visitor tracking, fonts served from this site.' if lang == 'en' else 'Pas de cookies, pas de pistage, polices servies par ce site.'}</span>
+    <span>{'No cookies, anonymous visit count, fonts served from this site.' if lang == 'en' else 'Pas de cookies, comptage anonyme des visites, polices servies par ce site.'}</span>
   </div>
 </footer>
-{js}</body>
+{js}<script src="{root}assets/compteur.js" defer></script>
+</body>
 </html>
 """
 
