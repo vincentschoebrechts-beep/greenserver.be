@@ -2,7 +2,7 @@
   "v": 2,
   "kdf": "PBKDF2-SHA256",
   "iterations": 600000,
-  "salt": "o4/IB0zzkgFOa8ujyCjYng==",
+  "salt": "kqiYAgWAIqbCAT26YPryig==",
   "cipher": "AES-256-GCM",
   "manifests": [
     "manifest.bin",
