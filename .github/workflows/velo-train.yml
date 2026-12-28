@@ -1,0 +1,77 @@
+# Données de la page Vélo + Train.
+# - chaque nuit : horaires SNCB, sur la branche « velo-train-data » (un seul commit, réécrit) ;
+# - le 1er du mois : points-nœuds OpenStreetMap, et copie de secours des horaires, dans docs/velo-train/data.
+# Lancer à la main : onglet Actions > Vélo + Train : données > Run workflow.
+name: "Vélo + Train : données"
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      noeuds:
+        description: "Refaire aussi les points-nœuds et la copie de secours"
+        type: boolean
+        default: false
+  push:
+    branches: [ velo-train-simple ]
+    paths: [ "outils/velo_train/horaires.py", "outils/velo_train/noeuds.py", ".github/workflows/velo-train.yml" ]
+
+permissions:
+  contents: write
+
+concurrency: velo-train-donnees
+
+jobs:
+  donnees:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Horaires SNCB
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          UA="greenserver.be velo-train (https://greenserver.be/velo-train/)"
+          curl -fsSL --retry 4 --retry-delay 20 -A "$UA" -o "$RUNNER_TEMP/gtfs.zip" https://gtfs.irail.be/nmbs/gtfs/latest.zip
+          curl -fsSL --retry 4 -A "$UA" -o "$RUNNER_TEMP/stations.csv" https://raw.githubusercontent.com/iRail/stations/master/stations.csv
+          python outils/velo_train/horaires.py "$RUNNER_TEMP/gtfs.zip" "$RUNNER_TEMP/stations.csv" "$RUNNER_TEMP/out/horaires.json.gz" | tee "$RUNNER_TEMP/out/journal.txt"
+
+      - name: Points-nœuds et bacs
+        id: mensuel
+        if: github.event_name == 'push' || inputs.noeuds
+        run: echo "oui=1" >> "$GITHUB_OUTPUT"
+
+      - name: Premier du mois ?
+        id: premier
+        if: github.event_name == 'schedule'
+        run: '[ "$(date +%d)" = "01" ] && echo "oui=1" >> "$GITHUB_OUTPUT" || true'
+
+      - name: Extraction OpenStreetMap
+        if: steps.mensuel.outputs.oui || steps.premier.outputs.oui
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -q osmium
+          curl -fsSL --retry 4 --retry-delay 20 -o "$RUNNER_TEMP/be.osm.pbf" https://download.geofabrik.de/europe/belgium-latest.osm.pbf
+          osmium tags-filter "$RUNNER_TEMP/be.osm.pbf" r/route=bicycle w/route=ferry -o "$RUNNER_TEMP/velo.osm.pbf"
+          python outils/velo_train/noeuds.py "$RUNNER_TEMP/velo.osm.pbf" "$RUNNER_TEMP/out/noeuds.json.gz" | tee -a "$RUNNER_TEMP/out/journal.txt"
+
+      - name: Copie dans le site (mensuelle)
+        if: github.event_name != 'push' && (steps.mensuel.outputs.oui || steps.premier.outputs.oui)
+        run: |
+          cp "$RUNNER_TEMP"/out/*.json.gz docs/velo-train/data/
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add docs/velo-train/data
+          git diff --cached --quiet || { git commit -q -m "Vélo + Train : données du mois"; git push; }
+
+      - name: Branche velo-train-data
+        run: |
+          cd "$RUNNER_TEMP/out" && git init -q -b velo-train-data && ls -la
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add . && git commit -q -m "Horaires du $(date +%F)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" velo-train-data
