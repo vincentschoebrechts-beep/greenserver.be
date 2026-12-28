@@ -9,7 +9,7 @@ Site statique en anglais, publié par GitHub Pages depuis le dossier `docs/` de 
 | `/` | `index.html` | Accueil : les outils |
 | `/pc-time/` | `pc-time/index.html` | Présentation de PC Time |
 | `/update/` | `update/` | **Utilisée par le bouton « Mise à jour » de PC Time.** Téléchargement de la dernière version |
-| `/velo-train/` | `velo-train/index.html` | Présentation de Bike + Train |
+| `/velo-train/` | `velo-train/` | Vélo + Train : trajets vélo + train en Belgique (FR/NL/DE), calculés dans le navigateur, voir plus bas |
 | `/smtp/` | `smtp/index.html` + `assets/smtp.js` | Testeur SMTP (DNS du domaine expéditeur, commandes de test) |
 | `/ewon/` | `ewon/index.html` + `assets/ewon.js` | eWon Backup Cleaner : remplace les mots de passe chiffrés `#_6_` d'un backup eWon par un mot de passe en clair (tout se fait dans le navigateur) |
 | `/ewon-check/` | `ewon-check/index.html` + `assets/ewon-check.js` (et `assets/ewon.js` pour lire les backups) | Contrôle de sécurité eWon (EN/FR) : passe en revue un backup eWon Flexy et coche point par point ce qui n'est pas sûr (tout se fait dans le navigateur). Un cadenas (mot de passe simple) écarte les curieux : ce n'est pas une vraie protection, le code est public. Pour changer le mot de passe, voir la fin de `ewon-check.js`. `outils/ewon_check/hors_ligne.py` fabrique la version hors ligne, sans cadenas, en un seul fichier |
@@ -63,6 +63,17 @@ git push
 `docs/assets/compteur.js` compte les visites avec GoatCounter (gratuit, sans cookies), comme sur baybonnet7.be. Les chiffres se lisent sur https://greenserver.goatcounter.com, jamais sur le site. Le code est servi par le site lui-même, pour qu'aucun script extérieur ne tourne à côté des outils.
 
 Les espaces privés (`/files/`, `/share/`) et la page d'erreur ne sont pas comptés. Pour ne pas compter ses propres visites : ouvrir https://greenserver.be/#toggle-goatcounter une fois par navigateur. Une nouvelle page doit contenir `<script src="../assets/compteur.js" defer></script>` avant `</body>`.
+
+## Vélo + Train (`/velo-train/`)
+
+Version simplifiée de l'application du dépôt `velo-train` : Belgique seulement, trois langues nationales, aucun serveur. `moteur.js` cherche les trains, `services.js` demande les adresses (Photon) et les trajets à vélo (serveur OSRM de FOSSGIS, une demande par seconde au plus), `page.js` affiche, `textes.js` contient les textes.
+
+- **Horaires SNCB** : le workflow « Vélo + Train : données » les compile chaque nuit sur la branche `velo-train-data`, que la page lit. Le 1er du mois, il met aussi à jour `docs/velo-train/data/` (points-nœuds, communes et copie de secours des horaires).
+- **Règles** : 5 min de marge en gare, 7 min au minimum par correspondance, ni bus de remplacement ni gares bruxelloises interdites aux vélos.
+- **Bateau** : seulement les bacs empruntés par un itinéraire cyclable balisé d'OpenStreetMap.
+- **Essais** : le workflow « Vélo + Train : essais » calcule une vingtaine de vrais trajets et compare les trains avec iRail. Les captures arrivent sur la branche `velo-train-essais`.
+
+Les deux workflows se lancent aussi à la main dans l'onglet Actions.
 
 ## Panier commun (`/share/`)
 

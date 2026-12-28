@@ -13,9 +13,6 @@ on:
         description: "Refaire aussi les points-nœuds et la copie de secours"
         type: boolean
         default: false
-  push:
-    branches: [ velo-train-simple ]
-    paths: [ "outils/velo_train/horaires.py", "outils/velo_train/noeuds.py", ".github/workflows/velo-train.yml" ]
 
 permissions:
   contents: write
@@ -42,7 +39,7 @@ jobs:
 
       - name: Points-nœuds et bacs
         id: mensuel
-        if: github.event_name == 'push' || inputs.noeuds
+        if: inputs.noeuds
         run: echo "oui=1" >> "$GITHUB_OUTPUT"
 
       - name: Premier du mois ?
@@ -67,7 +64,7 @@ jobs:
           python outils/velo_train/noeuds.py "$RUNNER_TEMP/velo.osm.pbf" "$RUNNER_TEMP/out/noeuds.json.gz" "$RUNNER_TEMP/out/lieux.json.gz" | tee -a "$RUNNER_TEMP/out/journal.txt"
 
       - name: Copie dans le site (mensuelle)
-        if: github.event_name != 'push' && (steps.mensuel.outputs.oui || steps.premier.outputs.oui)
+        if: steps.osm.outcome == 'success'
         run: |
           cp "$RUNNER_TEMP"/out/*.json.gz docs/velo-train/data/
           git config user.name 'github-actions[bot]'

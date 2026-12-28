@@ -3,9 +3,6 @@
 name: "Vélo + Train : essais"
 on:
   workflow_dispatch:
-  push:
-    branches: [ velo-train-simple ]
-    paths: [ "docs/velo-train/**", "outils/velo_train/essais.py", ".github/workflows/velo-train-essais.yml" ]
 permissions:
   contents: write # captures sur la branche velo-train-essais
 concurrency: velo-train-essais

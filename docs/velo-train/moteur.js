@@ -258,7 +258,9 @@
         trace.unshift(pts); kms += this.l[i][2] / 1000; suite.unshift(p); u = p;
       }
       const T2 = trace.flat();
-      return { numeros: suite.map(u => this.n[u][2]), points: suite.map(u => [this.n[u][0], this.n[u][1]]), trace: T2, km: kms, bacs: this.bacsSur(T2) };
+      // un carrefour peut porter plusieurs panneaux du même numéro : un seul suffit
+      const vus = suite.filter((u, i) => !i || this.n[u][2] !== this.n[suite[i - 1]][2]), xy = u => [this.n[u][0], this.n[u][1]];
+      return { numeros: vus.map(u => this.n[u][2]), points: vus.map(xy), debut: xy(suite[0]), fin: xy(bout), trace: T2, km: kms, bacs: this.bacsSur(T2) };
     }
     bacsSur(trace) {
       const ok = [];

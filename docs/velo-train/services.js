@@ -56,7 +56,7 @@
     const est = (a, b, base) => {
       const p = N.plan(a, b);
       if (!p) return base;
-      const d = V.DETOUR * (V.km(...a, ...p.points[0]) + V.km(...p.points[p.points.length - 1], ...b)) + p.km;
+      const d = V.DETOUR * (V.km(...a, ...p.debut) + V.km(...p.fin, ...b)) + p.km;
       return [d, d / q.vitesse * 60 + p.bacs.length * V.BAC_ATTENTE];
     };
     const o = { acces: {}, sortie: {}, direct: reel.direct && est(q.de, q.a, reel.direct) };
@@ -103,7 +103,7 @@
   async function trajetVelo(a, b, v, N, noeuds) {
     const p = noeuds && N && N.plan(a, b);
     if (!p) return plusCourt(a, b, v, N);
-    const [d, f] = await Promise.all([plusCourt(a, p.points[0], v, N), plusCourt(p.points[p.points.length - 1], b, v, N)]);
+    const [d, f] = await Promise.all([plusCourt(a, p.debut, v, N), plusCourt(p.fin, b, v, N)]);
     return { trace: [...d.trace, ...p.trace, ...f.trace], km: d.km + p.km + f.km, mn: d.mn + p.km / v * 60 + p.bacs.length * V.BAC_ATTENTE + f.mn,
       bacs: [...d.bacs, ...p.bacs, ...f.bacs], voies: [], numeros: p.numeros, points: p.points };
   }
