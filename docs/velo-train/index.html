@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Bike + Train, trips that combine cycling and trains</title>
-<meta name="description" content="A bike and train trip planner for Belgium and Europe, with cycle node networks and RAVeL greenways.">
-<meta property="og:title" content="Bike + Train, trips that combine cycling and trains">
-<meta property="og:description" content="A bike and train trip planner for Belgium and Europe, with cycle node networks and RAVeL greenways.">
+<title>Vélo + Train : combiner le vélo et le train en Belgique</title>
+<meta name="description" content="Calculez un trajet qui combine vélo et train en Belgique, par les points-nœuds si vous voulez. Fiets + trein in België. Fahrrad + Zug in Belgien.">
+<meta property="og:title" content="Vélo + Train · Fiets + Trein · Fahrrad + Zug">
+<meta property="og:description" content="Combiner le vélo et le train en Belgique. Gratuit, sans compte.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://greenserver.be/velo-train/">
 <link rel="canonical" href="https://greenserver.be/velo-train/">
@@ -15,107 +15,79 @@
 <meta name="theme-color" content="#1f2427" media="(prefers-color-scheme: dark)">
 <link rel="preload" href="../assets/fonts/barlow-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/leaflet/leaflet.css">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <div class="wrap top-in">
-    <a class="brand" href="../"><span class="led on" aria-hidden="true"></span><span>greenserver<span class="tld">.be</span></span></a>
-    <nav aria-label="Main navigation">
-      <a href="../#tools">Tools</a>
-    </nav>
+    <a class="brand" id="accueil" href="../fr/"><span class="led on" aria-hidden="true"></span><span>greenserver<span class="tld">.be</span></span></a>
+    <div class="langues" role="group" aria-label="Langue / Taal / Sprache">
+      <button type="button" data-lang="fr" lang="fr" title="Français">FR</button>
+      <button type="button" data-lang="nl" lang="nl" title="Nederlands">NL</button>
+      <button type="button" data-lang="de" lang="de" title="Deutsch">DE</button>
+    </div>
   </div>
 </header>
-<main>
-
-<section class="page-head wrap">
-  <div class="split">
+<main class="wrap vt">
+  <h1 data-t="titre">Vélo + Train</h1>
+  <p class="lead" data-t="accroche"></p>
+  <div class="vt-grille">
     <div>
-      <span class="state"><span class="led amber" aria-hidden="true"></span>Coming soon</span>
-      <h1>Bike + Train</h1>
-      <p class="lead">A trip planner that combines cycling and trains, in Belgium and across Europe.</p>
+      <form id="f" class="panel" autocomplete="off" novalidate>
+        <div class="field lieu">
+          <label for="de" data-t="de"></label>
+          <div class="ligne">
+            <input type="text" id="de" role="combobox" aria-expanded="false" aria-controls="de-l" aria-autocomplete="list">
+            <button type="button" class="icone" id="ici"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+          </div>
+          <ul class="choix cache" id="de-l" role="listbox"></ul>
+        </div>
+        <div class="field lieu">
+          <label for="a" data-t="a"></label>
+          <div class="ligne">
+            <input type="text" id="a" role="combobox" aria-expanded="false" aria-controls="a-l" aria-autocomplete="list">
+            <button type="button" class="icone" id="inv"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M3.5 16.5 7 20l3.5-3.5M17 20V4M13.5 7.5 17 4l3.5 3.5"/></svg></button>
+          </div>
+          <ul class="choix cache" id="a-l" role="listbox"></ul>
+        </div>
+        <div class="seg" role="radiogroup">
+          <label><input type="radio" name="mode" value="depart" checked><span data-t="partir"></span></label>
+          <label><input type="radio" name="mode" value="arrivee"><span data-t="arriver"></span></label>
+        </div>
+        <div class="duo">
+          <div class="field"><label for="jour" data-t="date"></label><input type="date" id="jour" required></div>
+          <div class="field"><label for="heure" data-t="heure"></label><input type="time" id="heure" required></div>
+        </div>
+        <div class="field">
+          <label for="vit" data-t="vitesse"></label>
+          <select id="vit"><option value="12">12 km/h</option><option value="15" selected>15 km/h</option><option value="18">18 km/h</option><option value="21">21 km/h</option><option value="25">25 km/h</option></select>
+        </div>
+        <label class="check"><input type="checkbox" id="noeuds"><span data-t="noeuds"></span></label>
+        <label class="check"><input type="checkbox" id="direct"><span data-t="direct"></span></label>
+        <button class="btn" id="go" data-t="calculer"></button>
+      </form>
+      <div id="etat" role="status" aria-live="polite"></div>
+      <div id="props" class="props"></div>
+      <div id="detail" class="detail"></div>
     </div>
-    <figure class="panel" style="margin:0">
-      <svg class="route" viewBox="0 0 400 130" role="img" aria-label="A typical trip: cycle to a station, take the train, then cycle to the destination">
-        <path class="bike" d="M22 72 C 45 50, 85 96, 120 72" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 9"/>
-        <path class="train" d="M120 72 H 290" fill="none" stroke-width="9" stroke-linecap="round"/>
-        <path class="bike" d="M290 72 C 318 92, 350 50, 378 72" fill="none" stroke-width="4" stroke-linecap="round" stroke-dasharray="2 9"/>
-        <circle class="stop" cx="22" cy="72" r="8" stroke-width="3"/>
-        <rect class="stop" x="110" y="60" width="20" height="24" rx="4" stroke-width="3"/>
-        <rect class="stop" x="280" y="60" width="20" height="24" rx="4" stroke-width="3"/>
-        <circle class="stop" cx="378" cy="72" r="8" stroke-width="3"/>
-        <text class="lab" x="70" y="34" text-anchor="middle">by bike</text>
-        <text class="lab" x="205" y="50" text-anchor="middle">by train</text>
-        <text class="lab" x="334" y="34" text-anchor="middle">by bike</text>
-        <text x="22" y="112" text-anchor="middle" font-size="14">Start</text>
-        <text x="120" y="112" text-anchor="middle" font-size="14">Station</text>
-        <text x="290" y="112" text-anchor="middle" font-size="14">Station</text>
-        <text x="378" y="112" text-anchor="middle" font-size="14">Finish</text>
-      </svg>
-    </figure>
+    <div id="carte" role="region"></div>
   </div>
-</section>
-
-<section class="wrap">
-  <h2>What it can do</h2>
-  <div class="cols">
-    <div>
-      <h3>Pick the right stations</h3>
-      <p>It works out where to get on and off the train so the cycling stays reasonable, using trains you can actually catch at your own pace.</p>
-    </div>
-    <div>
-      <h3>One train, if possible</h3>
-      <p>The no-change mode gives you a ride, one direct train, then another ride. Fewer platforms, less stress with a loaded bike.</p>
-    </div>
-    <div>
-      <h3>Multi-stop trips</h3>
-      <p>Add stops along the way, and choose bike or train for each leg by clicking on the map.</p>
-    </div>
-    <div>
-      <h3>Bikes-on-trains rules</h3>
-      <p>Reservations, extra fees, folding bikes only: the rules change from one country to the next, and the app tells you. Ferry crossings are included.</p>
-    </div>
-  </div>
-
-  <h2>Made for Belgium</h2>
-  <div class="cols">
-    <div>
-      <h3>SNCB timetables</h3>
-      <p>Belgian rail timetables are built into the app and confirmed in real time when the live service responds.</p>
-    </div>
-    <div>
-      <h3>Cycle node network</h3>
-      <p>Enter a sequence of numbered junctions, such as 50, 51, 52, or click them on the map: the app builds the route, including getting there by bike or train.</p>
-    </div>
-    <div>
-      <h3>RAVeL greenways</h3>
-      <p>Follow a RAVeL line or another greenway, end to end or only between your start and finish.</p>
-    </div>
-    <div>
-      <h3>Four languages</h3>
-      <p>English, French, Dutch and German.</p>
-    </div>
-  </div>
-
-  <div class="prose">
-    <h2>When will it be online?</h2>
-    <p>The app already works, just not publicly yet: bike routing needs a server that can keep up. It will land here, on greenserver.be.</p>
-
-    <h2>Where the data comes from</h2>
-    <ul>
-      <li>Maps and bike routing: © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors.</li>
-      <li>Belgian trains: SNCB timetables and <a href="https://irail.be">iRail</a>.</li>
-      <li>Trains across Europe: <a href="https://transitous.org">Transitous</a>.</li>
-      <li>Cycle nodes and RAVeL: Tourisme Wallonie, Toerisme Vlaanderen, visit.brussels and the Public Service of Wallonia.</li>
-    </ul>
-  </div>
-</section>
+  <p class="pied"><span data-t="pied"></span> <span id="maj"></span></p>
+  <p class="pied"><span data-t="prive"></span> <a href="https://paypal.me/VSC1973" rel="noopener" data-t="cafe"></a></p>
 </main>
+<noscript><p class="wrap">Cette page a besoin de JavaScript. / Deze pagina heeft JavaScript nodig. / Diese Seite benötigt JavaScript.</p></noscript>
 <footer class="foot">
   <div class="wrap">
     <span>greenserver.be, 2026</span>
-    <span>No cookies, anonymous visit count, fonts served from this site.</span>
+    <span data-t="foot"></span>
   </div>
 </footer>
+<script src="../assets/leaflet/leaflet.js"></script>
+<script src="moteur.js"></script>
+<script src="services.js"></script>
+<script src="textes.js"></script>
+<script src="page.js"></script>
 <script src="../assets/compteur.js" defer></script>
 </body>
 </html>

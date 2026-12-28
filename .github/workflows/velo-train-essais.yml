@@ -1,0 +1,31 @@
+# Essaie la page Vélo + Train sur de vrais trajets et la compare avec iRail.
+# Résultat : journal de l'exécution, captures dans les artefacts. Lancer à la main : onglet Actions.
+name: "Vélo + Train : essais"
+on:
+  workflow_dispatch:
+  push:
+    branches: [ velo-train-simple ]
+    paths: [ "docs/velo-train/**", "outils/velo_train/essais.py", ".github/workflows/velo-train-essais.yml" ]
+permissions:
+  contents: read
+concurrency: velo-train-essais
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
+      - name: Essais
+        run: |
+          python -m http.server 8123 -d docs > /dev/null 2>&1 &
+          sleep 2
+          python -u outils/velo_train/essais.py http://127.0.0.1:8123/velo-train/ "$RUNNER_TEMP/essais"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: essais
+          path: ${{ runner.temp }}/essais

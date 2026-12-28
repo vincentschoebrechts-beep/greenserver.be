@@ -1,0 +1,222 @@
+/* Vélo + Train : services extérieurs (adresses, trajets à vélo) et enchaînement du calcul.
+   Adresses : Photon (Komoot). Vélo : serveur OSRM de FOSSGIS, une demande par seconde au plus. Données OpenStreetMap. */
+(function (racine, fabrique) {
+  if (typeof module === "object" && module.exports) module.exports = fabrique(require("./moteur.js"));
+  else racine.VeloServices = fabrique(racine.VeloTrain);
+})(typeof self !== "undefined" ? self : this, function (V) {
+  "use strict";
+  const OSRM = "https://routing.openstreetmap.de/routed-bike/";
+  const PHOTON = "https://photon.komoot.io/";
+  const REF = 15;                                   // vitesse sur laquelle se règle le profil vélo du serveur
+  const dansBelgique = (lat, lon) => lat > 49.45 && lat < 51.55 && lon > 2.5 && lon < 6.45;
+
+  let file = Promise.resolve(), dernier = 0;
+  const cache = new Map();
+  async function lire(url, delai) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), delai || 20000);
+    try { const r = await fetch(url, { signal: c.signal }); if (!r.ok && r.status !== 400) throw new Error("HTTP " + r.status); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+  function osrm(chemin) {
+    if (cache.has(chemin)) return cache.get(chemin);
+    const p = file.then(async () => {
+      const pause = dernier + 1050 - Date.now();
+      if (pause > 0) await new Promise(r => setTimeout(r, pause));
+      try {
+        let d;
+        try { d = await lire(OSRM + chemin); }
+        catch (e) { await new Promise(r => setTimeout(r, 1500)); d = await lire(OSRM + chemin); }
+        if (d.code !== "Ok") throw new Error(d.code || "osrm");
+        return d;
+      } finally { dernier = Date.now(); }
+    });
+    file = p.catch(() => { });
+    cache.set(chemin, p);
+    p.catch(() => cache.delete(chemin));
+    return p;
+  }
+  const pt = p => p[1].toFixed(5) + "," + p[0].toFixed(5);
+  const duree = (km, s, v) => Math.max(km / v * 60, s / 60 * REF / v);
+
+  /* Vraies distances à vélo : du départ vers chaque gare, et de chaque gare vers l'arrivée (deux demandes). */
+  async function distances(H, q) {
+    const r = V.rayon(q), A = V.garesProches(H, q.de, r), B = V.garesProches(H, q.a, r);
+    const table = async (L, P, fin) => {
+      const pts = L.map(g => [g.lat, g.lon]), n = pts.length;
+      const autre = fin ? [] : [q.a];
+      const c = [P, ...pts, ...autre].map(pt).join(";");
+      const d = await osrm(`table/v1/driving/${c}?annotations=duration,distance&${fin ? "destinations=0" : "sources=0"}`);
+      const val = i => fin ? [d.distances[i][0], d.durations[i][0]] : [d.distances[0][i], d.durations[0][i]];
+      const o = {};
+      L.forEach((g, i) => { const [m, s] = val(i + 1); if (m != null) o[g.i] = [m / 1000, duree(m / 1000, s, q.vitesse)]; });
+      const dir = fin ? null : val(n + 1);
+      return [o, dir && dir[0] != null ? [dir[0] / 1000, duree(dir[0] / 1000, dir[1], q.vitesse)] : null];
+    };
+    const [[acces, direct], [sortie]] = await Promise.all([table(A, q.de, false), table(B, q.a, true)]);
+    return { acces, sortie, direct };
+  }
+
+  /* Les mêmes distances en passant par les points-nœuds quand le réseau y mène. */
+  function parNoeuds(N, H, q, reel) {
+    const est = (a, b, base) => {
+      const p = N.plan(a, b);
+      if (!p) return base;
+      const d = V.DETOUR * (V.km(...a, ...p.points[0]) + V.km(...p.points[p.points.length - 1], ...b)) + p.km;
+      return [d, d / q.vitesse * 60 + p.bacs.length * V.BAC_ATTENTE];
+    };
+    const o = { acces: {}, sortie: {}, direct: reel.direct && est(q.de, q.a, reel.direct) };
+    for (const i in reel.acces) { const g = H.gares[i]; o.acces[i] = est(q.de, [g.lat, g.lon], reel.acces[i]); }
+    for (const i in reel.sortie) { const g = H.gares[i]; o.sortie[i] = est([g.lat, g.lon], q.a, reel.sortie[i]); }
+    return o;
+  }
+
+  function lireRoute(r, v, N) {
+    const bacs = [], voies = new Map(); let mn = 0, interdit = false;
+    for (const l of r.legs) for (const s of l.steps) {
+      const bac = s.mode === "ferry" || (s.intersections || []).some(i => (i.classes || []).includes("ferry"));
+      if (bac) {
+        const g = s.geometry.coordinates, m = g[g.length >> 1], ok = N && N.bacAccepte([m[1], m[0]]);
+        if (N && !ok) interdit = true;
+        const nom = s.name || (ok && ok.nom) || "";
+        if (!bacs.some(b => b.nom === nom)) { bacs.push({ nom, lieu: [m[1], m[0]] }); mn += V.BAC_ATTENTE; }
+        mn += s.duration / 60;
+        continue;
+      }
+      mn += duree(s.distance / 1000, s.duration, v);
+      const n = [s.name, s.ref].filter(Boolean).join(" ");
+      if (/ravel|vennbahn|fietssnelweg|fietsostrade|\bF\d{1,3}\b|jaagpad|chemin de halage/i.test(n)) voies.set(s.name || s.ref, (voies.get(s.name || s.ref) || 0) + s.distance / 1000);
+    }
+    return { trace: r.geometry.coordinates.map(c => [c[1], c[0]]), km: r.distance / 1000, mn, bacs, interdit,
+      voies: [...voies].filter(x => x[1] > 0.3).sort((a, b) => b[1] - a[1]).slice(0, 4) };
+  }
+
+  async function plusCourt(a, b, v, N) {
+    if (V.km(...a, ...b) < 0.05) return { trace: [a, b], km: 0, mn: 0, bacs: [], voies: [] };
+    const opt = "?overview=full&geometries=geojson&steps=true";
+    const demande = async (pts, plus) => (await osrm(`route/v1/driving/${pts.map(pt).join(";")}${opt}${plus || ""}`)).routes.map(r => lireRoute(r, v, N));
+    const [r] = await demande([a, b]);
+    if (!r.interdit) return r;
+    // un bateau que n'emprunte aucune piste cyclable : on cherche un autre chemin
+    const L = await demande([a, b], "&alternatives=3");
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], dx = (b[1] - a[1]) * 0.63, dy = b[0] - a[0], n = Math.hypot(dx, dy) || 1;
+    for (const e of [0.03, -0.03]) if (!L.some(x => !x.interdit)) {
+      try { L.push(...await demande([a, [m[0] - dx / n * e, m[1] + dy / n * e / 0.63], b])); } catch (_) { /* point inaccessible */ }
+    }
+    return L.filter(x => !x.interdit).sort((x, y) => x.mn - y.mn)[0] || r;
+  }
+
+  async function trajetVelo(a, b, v, N, noeuds) {
+    const p = noeuds && N && N.plan(a, b);
+    if (!p) return plusCourt(a, b, v, N);
+    const [d, f] = await Promise.all([plusCourt(a, p.points[0], v, N), plusCourt(p.points[p.points.length - 1], b, v, N)]);
+    return { trace: [...d.trace, ...p.trace, ...f.trace], km: d.km + p.km + f.km, mn: d.mn + p.km / v * 60 + p.bacs.length * V.BAC_ATTENTE + f.mn,
+      bacs: [...d.bacs, ...p.bacs, ...f.bacs], voies: [], numeros: p.numeros, points: p.points };
+  }
+
+  /* Calcul complet : distances réelles, puis propositions. Les tracés sont demandés à l'affichage (voir detail). */
+  async function chercher(H, N, q) {
+    let reel, approx = false;
+    try { reel = await distances(H, q); } catch (e) { reel = {}; approx = true; }
+    if (!reel.direct) { const d = V.km(...q.de, ...q.a) * V.DETOUR; reel.direct = [d, d / q.vitesse * 60]; }
+    if (q.noeuds && N && !approx) reel = parNoeuds(N, H, q, reel);
+    return { q, H, N, reel, approx, propositions: proposer(H, q, reel) };
+  }
+
+  function proposer(H, q, reel) {
+    const velo = { type: "velo", mn: reel.direct[1], km: reel.direct[0], cout: reel.direct[1] };
+    const R = V.options(H, q, reel);
+    if (q.direct) R.liste = R.liste.filter(o => o.trains === 1);
+    const P = V.choisir(R).map(o => {
+      const trains = V.detailler(H, q, R, o);
+      if (!trains) return null;
+      const [ga, gb] = [trains[0].de, trains[trains.length - 1].a];
+      const p = { type: o.type, trains, acces: reel.acces?.[ga] || estime(H, ga, q.de, q), sortie: reel.sortie?.[gb] || estime(H, gb, q.a, q) };
+      return heures(p, q);
+    }).filter(Boolean).filter((p, i, T) => T.findIndex(x => x.debut === p.debut && x.fin === p.fin && x.trains[0].de === p.trains[0].de) === i);
+    if (q.direct && P.length) P[0].type = "direct";
+    const cout = p => q.mode === "arrivee" ? q.minute - p.debut : p.fin - q.minute;
+    P.forEach(p => { p.cout = cout(p); });
+    heures(velo, q);
+    if (!P.length || velo.cout <= P[0].cout) return [velo, ...P.filter(p => p.type !== "rapide" || p.cout < velo.cout * 1.5)];
+    return velo.km <= 80 ? [...P, velo] : P;                     // au-delà, « tout à vélo » n'aide personne
+  }
+  const estime = (H, i, P, q) => { const g = H.gares[i], d = V.km(...P, g.lat, g.lon) * V.DETOUR; return [d, d / q.vitesse * 60]; };
+
+  function heures(p, q) {
+    if (p.type === "velo") {
+      p.debut = q.mode === "arrivee" ? q.minute - p.mn : q.minute; p.fin = p.debut + p.mn;
+    } else {
+      p.debut = Math.floor(p.trains[0].depart - V.MARGE_GARE - p.acces[1]);
+      p.fin = Math.ceil(p.trains[p.trains.length - 1].arrivee + p.sortie[1]);
+      p.km = p.acces[0] + p.sortie[0];
+    }
+    p.duree = p.fin - p.debut;
+    return p;
+  }
+
+  /* Tracés à vélo d'une proposition. Si le vrai trajet ne permet plus d'attraper le train, tout est recalculé. */
+  async function detail(etat, p, essai) {
+    const { H, N, q } = etat;
+    if (p.velos) return { etat, p };
+    if (p.type === "velo") {
+      const r = await trajetVelo(q.de, q.a, q.vitesse, N, q.noeuds);
+      Object.assign(p, { velos: [r], km: r.km, mn: r.mn }); heures(p, q);
+      return { etat, p };
+    }
+    const [ga, gb] = [p.trains[0].de, p.trains[p.trains.length - 1].a].map(i => H.gares[i]);
+    const [x, y] = await Promise.all([trajetVelo(q.de, [ga.lat, ga.lon], q.vitesse, N, q.noeuds), trajetVelo([gb.lat, gb.lon], q.a, q.vitesse, N, q.noeuds)]);
+    p.acces = [x.km, x.mn]; p.sortie = [y.km, y.mn]; heures(p, q);
+    const rate = q.mode === "arrivee" ? p.fin > q.minute + 2 : p.debut < q.minute - 2;
+    if (rate && (essai || 0) < 3) {
+      const r = etat.reel;
+      const suite = { ...etat, reel: { ...r, acces: { ...r.acces, [ga.i]: p.acces }, sortie: { ...r.sortie, [gb.i]: p.sortie } } };
+      suite.propositions = proposer(H, q, suite.reel);
+      return detail(suite, suite.propositions.find(o => o.type === p.type) || suite.propositions[0], (essai || 0) + 1);
+    }
+    p.velos = [x, y];
+    return { etat, p };
+  }
+
+  /* ---------- Adresses ---------- */
+  const lisse = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const MOTS = /\b(gare|station|statie|bahnhof|bf|de|du|van|von|halte|treinstation)\b/g;
+  function gares(H, texte, lang, max) {
+    const t = lisse(texte), c = t.replace(MOTS, " ").replace(/\s+/g, " ").trim();
+    if (c.length < 2) return [];
+    if (!H._poids) {                                  // les gares les plus desservies d'abord
+      H._poids = H.gares.map(() => 0);
+      for (const t of H.d.trains) for (const i of H.d.motifs[t[0]][0]) H._poids[i]++;
+    }
+    const L = [];
+    for (const g of H.gares) {
+      if (!H._poids[g.i]) continue;
+      const n = [g.fr, g.nl, g.de].map(x => lisse(x).replace(MOTS, " ").replace(/\s+/g, " ").trim());
+      const rang = n.some(x => x === c) ? 0 : n.some(x => x.startsWith(c)) ? 1 : n.some(x => (" " + x).includes(" " + c)) ? 2 : 9;
+      if (rang < 9) L.push([rang, -H._poids[g.i], { texte: g[lang], lat: g.lat, lon: g.lon, gare: g.i }]);
+    }
+    return L.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max || 3).map(x => x[2]);
+  }
+  function etiquette(p) {
+    const rue = p.street || (p.osm_key === "highway" ? p.name : ""), adr = [rue, p.housenumber].filter(Boolean).join(" ");
+    const lieu = [p.postcode, p.city || p.town || p.village || (p.type === "city" ? "" : p.county)].filter(Boolean).join(" ");
+    return [...new Set([p.name && p.name !== rue ? p.name : "", adr, lieu].filter(Boolean))].join(", ");
+  }
+  async function adresses(texte, lang, max) {
+    const l = lang === "nl" ? "" : "&lang=" + lang;
+    const d = await lire(`${PHOTON}api/?q=${encodeURIComponent(texte)}&limit=10&bbox=2.54,49.49,6.41,51.51${l}`, 8000);
+    const vus = new Set(), L = [];
+    for (const f of d.features || []) {
+      const p = f.properties, t = etiquette(p);
+      if (p.countrycode !== "BE" || !t || vus.has(t)) continue;
+      vus.add(t); L.push({ texte: t, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
+    }
+    return L.slice(0, max || 5);
+  }
+  async function inverse(lat, lon, lang) {
+    const d = await lire(`${PHOTON}reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}${lang === "nl" ? "" : "&lang=" + lang}`, 8000);
+    const p = d.features?.[0]?.properties;
+    return p ? { belge: p.countrycode === "BE", texte: etiquette(p) } : null;
+  }
+
+  return { chercher, detail, gares, adresses, inverse, dansBelgique };
+});
