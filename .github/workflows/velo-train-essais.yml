@@ -3,6 +3,10 @@
 name: "Vélo + Train : essais"
 on:
   workflow_dispatch:
+    inputs:
+      adresse:
+        description: "Page à essayer (vide : les fichiers du dépôt)"
+        default: "https://greenserver.be/velo-train/"
 permissions:
   contents: write # captures sur la branche velo-train-essais
 concurrency: velo-train-essais
@@ -17,10 +21,12 @@ jobs:
           python-version: "3.12"
       - run: pip install -q playwright && python -m playwright install --with-deps chromium > /dev/null
       - name: Essais
+        env:
+          ADRESSE: ${{ inputs.adresse }}
         run: |
           python -m http.server 8123 -d docs > /dev/null 2>&1 &
           sleep 2
-          python -u outils/velo_train/essais.py http://127.0.0.1:8123/velo-train/ "$RUNNER_TEMP/essais"
+          python -u outils/velo_train/essais.py "${ADRESSE:-http://127.0.0.1:8123/velo-train/}" "$RUNNER_TEMP/essais"
       - uses: actions/upload-artifact@v5
         if: always()
         with:

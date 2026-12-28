@@ -66,6 +66,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch()
     for i, (de, a, j, h, mode, opt) in enumerate(TRAJETS):
         cx = b.new_context(viewport={"width": 1366, "height": 900}, locale="fr-BE", timezone_id="Europe/Brussels")
+        cx.add_init_script("try { localStorage.setItem('skipgc', 't') } catch (e) {}")      # ne pas compter ces visites
         pg = cx.new_page(); err = []
         pg.on("pageerror", lambda e: err.append(str(e)))
         t0 = time.time()
@@ -98,6 +99,7 @@ with sync_playwright() as pw:
         rap.append({"de": de, "a": a, "etat": E, "message": msg, "erreurs": err})
         pg.screenshot(path=f"{OUT}/{i:02d}.png", full_page=True); cx.close(); time.sleep(1)
     m = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, locale="nl-BE").new_page()
+    m.add_init_script("try { localStorage.setItem('skipgc', 't') } catch (e) {}")
     m.goto(URL + "?lang=nl"); m.wait_for_timeout(1500)
     m.fill("#de", "Hamme"); m.fill("#a", "Sint-Niklaas station"); m.check("#noeuds"); m.fill("#jour", SAM); m.fill("#heure", "14:00"); m.click("#go")
     m.wait_for_selector("#detail .fil", timeout=90000); m.wait_for_timeout(3000); m.screenshot(path=f"{OUT}/tel.png", full_page=True)
