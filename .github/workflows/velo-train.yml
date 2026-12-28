@@ -63,8 +63,8 @@ jobs:
             echo "$u"
             curl -4 -fsSL --retry 3 --retry-all-errors --retry-delay 15 --connect-timeout 20 -o "$RUNNER_TEMP/be.osm.pbf" "$u" && break
           done
-          osmium tags-filter "$RUNNER_TEMP/be.osm.pbf" r/route=bicycle w/route=ferry -o "$RUNNER_TEMP/velo.osm.pbf"
-          python outils/velo_train/noeuds.py "$RUNNER_TEMP/velo.osm.pbf" "$RUNNER_TEMP/out/noeuds.json.gz" | tee -a "$RUNNER_TEMP/out/journal.txt"
+          osmium tags-filter "$RUNNER_TEMP/be.osm.pbf" r/route=bicycle w/route=ferry n/place=city,town,village,suburb -o "$RUNNER_TEMP/velo.osm.pbf"
+          python outils/velo_train/noeuds.py "$RUNNER_TEMP/velo.osm.pbf" "$RUNNER_TEMP/out/noeuds.json.gz" "$RUNNER_TEMP/out/lieux.json.gz" | tee -a "$RUNNER_TEMP/out/journal.txt"
 
       - name: Copie dans le site (mensuelle)
         if: github.event_name != 'push' && (steps.mensuel.outputs.oui || steps.premier.outputs.oui)

@@ -1,10 +1,11 @@
 # -*- coding: utf-8 -*-
 """Extrait d'OpenStreetMap (fichier Belgique de Geofabrik) ce qui sert à la page Vélo + Train :
 - le réseau de points-nœuds : numéros et liaisons balisées ;
+- les communes et villages, avec leurs noms dans les trois langues ;
 - les bacs empruntés par un itinéraire cyclable balisé (les seuls bateaux acceptés).
 
-    osmium tags-filter belgium-latest.osm.pbf r/route=bicycle w/route=ferry -o velo.osm.pbf
-    python noeuds.py velo.osm.pbf sortie/noeuds.json.gz
+    osmium tags-filter belgium-latest.osm.pbf r/route=bicycle w/route=ferry n/place=city,town,village,suburb -o velo.osm.pbf
+    python noeuds.py velo.osm.pbf sortie/noeuds.json.gz sortie/lieux.json.gz
 """
 import gzip, heapq, json, math, sys
 from collections import defaultdict
@@ -142,10 +143,16 @@ def build_tile(elements):
 class Lecture(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
-        self.pts, self.voies, self.rel, self.bacs = {}, {}, [], {}
+        self.pts, self.voies, self.rel, self.bacs, self.lieux = {}, {}, [], {}, []
 
     def node(self, n):
         self.pts[n.id] = (n.location.lat, n.location.lon, n.tags.get("rcn_ref"))
+        rang = {"city": 0, "town": 1, "village": 2, "suburb": 3}.get(n.tags.get("place"))
+        nom = n.tags.get("name")
+        if rang is not None and nom:
+            local = nom.split(" - ")[0]
+            v = [n.tags.get("name:" + l, "").split(";")[0].strip() or local for l in ("fr", "nl", "de")]
+            self.lieux.append([*v, local, round(n.location.lat, 5), round(n.location.lon, 5), rang])
 
     def way(self, w):
         self.voies[w.id] = [x.ref for x in w.nodes]
@@ -171,9 +178,26 @@ def polyligne(pts):
     return "".join(out)
 
 
-def main(entree, sortie):
+def ecrire(data, sortie):
+    brut = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+    with open(sortie, "wb") as fh, gzip.GzipFile(fileobj=fh, mode="wb", compresslevel=9, mtime=0, filename="") as z:
+        z.write(brut)
+    return len(brut) / 1e6
+
+
+def main(entree, sortie, sortie_lieux):
     h = Lecture()
     h.apply_file(entree)
+    # deux villages du même nom : on précise la ville la plus proche
+    noms = defaultdict(int)
+    for x in h.lieux:
+        noms[x[3]] += 1
+    villes = [x for x in h.lieux if x[6] < 2]
+    lieux = [x + ([min((v for v in villes if v[3] != x[3]), key=lambda v: km(x[4], x[5], v[4], v[5]))[3]] if noms[x[3]] > 1 and x[6] > 1 else [])
+             for x in sorted(h.lieux, key=lambda x: (x[6], x[3]))]
+    if len(lieux) < 1500:
+        raise SystemExit(f"liste de communes suspecte : {len(lieux)}")
+    print(f"{len(lieux)} communes et villages, {ecrire({'format': 1, 'lieux': lieux}, sortie_lieux):.2f} Mo")
     elements = [{"type": "node", "id": i, "lat": a, "lon": o, "tags": {"rcn_ref": ref}} for i, (a, o, ref) in h.pts.items() if ref]
     geo = lambda w: [h.pts[n] for n in h.voies.get(w, ()) if n in h.pts]
     bacs = {}
@@ -195,10 +219,8 @@ def main(entree, sortie):
             "bacs": [[h.bacs[w][0], polyligne([(p[0], p[1]) for p in geo(w)])] for w in bacs]}
     if len(data["liens"]) < 5000:
         raise SystemExit(f"réseau suspect : {len(data['liens'])} liaisons seulement")
-    brut = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
-    with open(sortie, "wb") as fh, gzip.GzipFile(fileobj=fh, mode="wb", compresslevel=9, mtime=0, filename="") as z:
-        z.write(brut)
-    print(f"{len(data['noeuds'])} points-nœuds, {len(data['liens'])} liaisons, {len(brut) / 1e6:.1f} Mo")
+    taille = ecrire(data, sortie)
+    print(f"{len(data['noeuds'])} points-nœuds, {len(data['liens'])} liaisons, {taille:.1f} Mo")
     for w, reseaux in sorted(bacs.items()):
         g = geo(w)
         print("bac :", w, h.bacs[w], sorted(reseaux), [round(x, 4) for x in g[0][:2]], f"{sum(km(*a[:2], *b[:2]) for a, b in zip(g, g[1:])):.2f} km")
@@ -206,4 +228,4 @@ def main(entree, sortie):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
