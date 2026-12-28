@@ -38,22 +38,17 @@
   const pt = p => p[1].toFixed(5) + "," + p[0].toFixed(5);
   const duree = (km, s, v) => Math.max(km / v * 60, s / 60 * REF / v);
 
-  /* Vraies distances à vélo : du départ vers chaque gare, et de chaque gare vers l'arrivée (deux demandes). */
+  /* Vraies distances à vélo entre le départ, l'arrivée et les gares autour : une seule demande.
+     Côté arrivée, la distance est prise dans l'autre sens ; le tracé affiché ensuite corrige l'écart. */
   async function distances(H, q) {
-    const r = V.rayon(q), A = V.garesProches(H, q.de, r), B = V.garesProches(H, q.a, r);
-    const table = async (L, P, fin) => {
-      const pts = L.map(g => [g.lat, g.lon]), n = pts.length;
-      const autre = fin ? [] : [q.a];
-      const c = [P, ...pts, ...autre].map(pt).join(";");
-      const d = await osrm(`table/v1/driving/${c}?annotations=duration,distance&${fin ? "destinations=0" : "sources=0"}`);
-      const val = i => fin ? [d.distances[i][0], d.durations[i][0]] : [d.distances[0][i], d.durations[0][i]];
-      const o = {};
-      L.forEach((g, i) => { const [m, s] = val(i + 1); if (m != null) o[g.i] = [m / 1000, duree(m / 1000, s, q.vitesse)]; });
-      const dir = fin ? null : val(n + 1);
-      return [o, dir && dir[0] != null ? [dir[0] / 1000, duree(dir[0] / 1000, dir[1], q.vitesse)] : null];
-    };
-    const [[acces, direct], [sortie]] = await Promise.all([table(A, q.de, false), table(B, q.a, true)]);
-    return { acces, sortie, direct };
+    const r = V.rayon(q), A = V.garesProches(H, q.de, r), B = V.garesProches(H, q.a, r), n = A.length;
+    const c = [q.de, q.a, ...A.map(g => [g.lat, g.lon]), ...B.map(g => [g.lat, g.lon])].map(pt).join(";");
+    const d = await osrm(`table/v1/driving/${c}?annotations=duration,distance&sources=0;1`);
+    const val = (l, k) => d.distances[l][k] == null ? null : [d.distances[l][k] / 1000, duree(d.distances[l][k] / 1000, d.durations[l][k], q.vitesse)];
+    const acces = {}, sortie = {};
+    A.forEach((g, i) => { const v = val(0, 2 + i); if (v) acces[g.i] = v; });
+    B.forEach((g, i) => { const v = val(1, 2 + n + i); if (v) sortie[g.i] = v; });
+    return { acces, sortie, direct: val(0, 1) };
   }
 
   /* Les mêmes distances en passant par les points-nœuds quand le réseau y mène. */
@@ -204,6 +199,21 @@
     }
     return L.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, max || 3).map(x => x[2]);
   }
+  /* Communes et villages, trouvés dans n'importe laquelle des langues. */
+  function communes(X, texte, lang, max) {
+    const t = lisse(texte), k = { fr: 0, nl: 1, de: 2 }[lang], L = [];
+    if (t.length < 2 || !X) return [];
+    if (!X._l) X._l = X.lieux.map(x => x.slice(0, 4).map(lisse));
+    X.lieux.forEach((x, i) => {
+      for (const [rang, f] of [[0, n => n === t], [1, n => n.startsWith(t)]]) {
+        const v = [k, 3, 0, 1, 2].find(c => f(X._l[i][c]));
+        if (v == null) continue;
+        L.push([rang, x[6], { texte: x[v] + (x[7] ? ` (${x[7]})` : ""), lat: x[4], lon: x[5], exact: !rang }]);
+        break;
+      }
+    });
+    return L.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2].texte.length - b[2].texte.length).slice(0, max || 3).map(x => x[2]);
+  }
   function etiquette(p) {
     const rue = p.street || (p.osm_key === "highway" ? p.name : ""), adr = [rue, p.housenumber].filter(Boolean).join(" ");
     const village = p.district || p.locality;
@@ -214,9 +224,7 @@
     const l = lang === "nl" ? "" : "&lang=" + lang;
     const d = await lire(`${PHOTON}api/?q=${encodeURIComponent(texte)}&limit=10&bbox=2.54,49.49,6.41,51.51${l}`, 8000);
     const vus = new Set(), L = [];
-    // le nom exact d'une commune passe avant les commerces et les rues qui portent ce nom
-    const t0 = lisse(texte), lieuDit = f => /^(city|town|village|district|locality)$/.test(f.properties.type) && lisse(f.properties.name || "") === t0 ? 0 : 1;
-    for (const f of (d.features || []).slice().sort((x, y) => lieuDit(x) - lieuDit(y))) {
+    for (const f of d.features || []) {
       const p = f.properties, t = etiquette(p);
       if (p.countrycode !== "BE" || !t || vus.has(t)) continue;
       vus.add(t); L.push({ texte: t, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });
@@ -229,5 +237,5 @@
     return p ? { belge: p.countrycode === "BE", texte: etiquette(p) } : null;
   }
 
-  return { chercher, detail, gares, adresses, inverse, dansBelgique };
+  return { chercher, detail, gares, communes, adresses, inverse, dansBelgique };
 });

@@ -69,7 +69,7 @@ with sync_playwright() as pw:
         pg = cx.new_page(); err = []
         pg.on("pageerror", lambda e: err.append(str(e)))
         t0 = time.time()
-        pg.goto(URL + "?lang=fr#essai"); pg.wait_for_timeout(1500)
+        pg.goto(URL + "?lang=fr#essai"); pg.wait_for_timeout(2000)
         pg.fill("#de", de); pg.fill("#a", a); pg.fill("#jour", j); pg.fill("#heure", h)
         pg.check(f"[name=mode][value={mode}]", force=True)
         for o in opt: pg.check("#" + o)
@@ -78,10 +78,10 @@ with sync_playwright() as pw:
             pg.wait_for_function("!document.querySelector('#go').disabled", timeout=90000)
         except Exception as e:
             err.append("délai dépassé")
-        dt = time.time() - t1; pg.wait_for_timeout(2500)
+        dt = time.time() - t1; pg.wait_for_timeout(1500)
         E = pg.evaluate("window.__vt ? window.__vt() : null")
         print(f"\n== {i} {de} -> {a} | {j} {mode} {h} {opt or ''} ({dt:.1f} s) | {pg.input_value('#de')} -> {pg.input_value('#a')}")
-        print("   appels :", pg.evaluate("performance.getEntriesByType('resource').filter(e => /osrm|routed|photon|githubusercontent|noeuds.json/.test(e.name)).map(e => e.name.split('/')[2] + ' ' + Math.round(e.startTime) + '+' + Math.round(e.duration)).join(', ')"))
+        if dt > 8: print("   appels :", pg.evaluate("performance.getEntriesByType('resource').filter(e => /osrm|routed|photon|githubusercontent|noeuds.json/.test(e.name)).map(e => e.name.split('/')[2] + ' ' + Math.round(e.startTime) + '+' + Math.round(e.duration)).join(', ')"))
         msg = pg.inner_text("#etat").strip()
         if msg: print("   message :", msg)
         if err: print("   ERREUR :", err)

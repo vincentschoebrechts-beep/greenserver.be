@@ -8,7 +8,7 @@
   const ech = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   let lang = [new URLSearchParams(location.search).get("lang"), lit("vt-langue"), ...(navigator.languages || [])].map(x => (x || "").slice(0, 2)).find(x => TEXTES[x]) || "fr";
-  let T = TEXTES[lang], H = null, N = null, etat = null, choisie = null, jeton = 0;
+  let T = TEXTES[lang], H = null, N = null, X = null, etat = null, choisie = null, jeton = 0;
   const lieux = { de: null, a: null };
 
   /* ---------- Données ---------- */
@@ -34,6 +34,7 @@
   const dateLisible = iso => new Date(iso + "T12:00:00Z").toLocaleDateString(T.loc, { day: "numeric", month: "long", year: "numeric" });
   const prets = Promise.all([
     charger().then(h => { H = h; $("jour").min = aujourdhui(); $("jour").max = h.dernierJour(); majInfo(); }),
+    gz("data/lieux.json.gz", 20000).then(d => { X = d; }).catch(() => { /* les adresses suffisent */ }),
     gz("data/noeuds.json.gz", 30000).then(d => { N = new V.Noeuds(d); }).catch(() => { $("noeuds").disabled = true; })
   ]);
   prets.catch(() => dire(T.eHor, true));
@@ -67,10 +68,13 @@
     };
     e.addEventListener("input", () => {
       lieux[c] = null; clearTimeout(tempo); const n = ++tour, t = e.value.trim();
-      act = -1; L = H && t.length > 1 ? S.gares(H, t, lang) : []; montrer();
+      act = -1;
+      const C = S.communes(X, t, lang), G = H && t.length > 1 ? S.gares(H, t, lang) : [];
+      const M = [...C.filter(x => x.exact), ...G, ...C.filter(x => !x.exact)];
+      L = M; montrer();
       if (t.length < 3) return;
       tempo = setTimeout(async () => {
-        try { const A = await S.adresses(t, lang); if (n === tour && document.activeElement === e) { L = [...L.filter(x => x.gare != null), ...A]; montrer(); } } catch (x) { /* les gares restent proposées */ }
+        try { const A = await S.adresses(t, lang); if (n === tour && document.activeElement === e) { const vus = M.map(x => x.texte); L = [...M, ...A.filter(x => !vus.some(v => x.texte === v || x.texte.startsWith(v + ", ") && !/\d+[a-z]?,/i.test(x.texte) && x.texte.split(", ").length < 3))]; montrer(); } } catch (x) { /* les gares restent proposées */ }
       }, 350);
     });
     e.addEventListener("keydown", k => {
@@ -89,7 +93,7 @@
     if (lieux[c]) return lieux[c];
     // texte tapé sans choisir dans la liste : une gare si le mot « gare » y est, sinon l'adresse la plus probable
     const g = S.gares(H, t, lang)[0];
-    let l = g && /\b(gare|station|bahnhof)\b/i.test(t) ? g : null;
+    let l = g && /\b(gare|station|bahnhof)\b/i.test(t) ? g : S.communes(X, t, lang, 1).find(x => x.exact) || null;
     if (!l) { try { l = (await S.adresses(t, lang, 1))[0]; } catch (e) { if (!g) throw new Error(T.eAdr); } }
     l = l || g;
     if (!l) throw new Error(T.eTrouve(t));
@@ -112,7 +116,7 @@
     ev.preventDefault();
     const n = ++jeton; $("go").disabled = true; $("props").innerHTML = $("detail").innerHTML = ""; etat = null; vider();
     try {
-      if (!H) { dire(T.charge); try { await prets; } catch (e) { throw new Error(T.eHor); } }
+      if (!H || !N) { dire(T.charge); try { await prets; } catch (e) { throw new Error(T.eHor); } }
       const [de, a] = [await lieu("de"), await lieu("a")], jour = $("jour").value, [h, m] = $("heure").value.split(":").map(Number);
       if (V.km(de.lat, de.lon, a.lat, a.lon) < 0.1) throw new Error(T.eTrop);
       if (!jour || !H.couvre(jour) || jour < aujourdhui()) throw new Error(T.eDate(dateLisible(aujourdhui()), dateLisible(H.dernierJour())));

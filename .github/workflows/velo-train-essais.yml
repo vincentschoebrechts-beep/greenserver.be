@@ -7,7 +7,7 @@ on:
     branches: [ velo-train-simple ]
     paths: [ "docs/velo-train/**", "outils/velo_train/essais.py", ".github/workflows/velo-train-essais.yml" ]
 permissions:
-  contents: read
+  contents: write # captures sur la branche velo-train-essais
 concurrency: velo-train-essais
 jobs:
   essais:
@@ -29,3 +29,11 @@ jobs:
         with:
           name: essais
           path: ${{ runner.temp }}/essais
+      - name: Captures sur la branche velo-train-essais
+        if: always()
+        run: |
+          cd "$RUNNER_TEMP/essais" && git init -q -b velo-train-essais
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add . && git commit -q -m "Essais du $(date +%F)"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" velo-train-essais
