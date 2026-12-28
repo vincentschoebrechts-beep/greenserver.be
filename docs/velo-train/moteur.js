@@ -180,21 +180,21 @@
 
   const premier = (L, f) => L.reduce((m, x) => { const v = f(x); return !m || v < m[0] ? [v, x] : m; }, null)?.[1];
 
-  /* Trois propositions au plus : le plus rapide, le moins de vélo, un seul train. */
+  /* Le trajet conseillé, puis ce qui en diffère vraiment : plus rapide, moins de vélo, un seul train.
+     Conseillé : l'heure compte d'abord, mais 1 km de vélo en plus doit faire gagner au moins 1,2 min
+     (en plus du temps passé à pédaler) et un changement au moins 3 min. */
   function choisir(R) {
     const L = R.liste, out = [];
     if (!L.length) return out;
-    const tot = Math.min(...L.map(o => o.cout));
-    // à 5 minutes près, on préfère moins de vélo et moins de changements
-    const rapide = premier(L.filter(o => o.cout <= tot + 5), o => o.velo + 2 * o.trains);
-    out.push({ type: "rapide", ...rapide });
-    const cool = premier(L.filter(o => o.cout <= rapide.cout * 1.6 + 45), o => o.velo + 1.5 * o.trains + o.cout / 60);
-    if (rapide.velo - cool.velo >= 2) out.push({ type: "peu", ...cool });
+    const conseil = premier(L, o => o.cout + 1.2 * o.velo + 3 * o.trains);
+    out.push({ type: "conseil", ...conseil });
+    const rapide = premier(L, o => o.cout + 0.1 * o.velo + o.trains);
+    if (conseil.cout - rapide.cout > 5) out.push({ type: "rapide", ...rapide });
+    const cool = premier(L.filter(o => o.cout <= conseil.cout * 1.6 + 45), o => o.velo + 1.5 * o.trains + o.cout / 60);
+    if (conseil.velo - cool.velo >= 2) out.push({ type: "peu", ...cool });
     if (out.every(o => o.trains > 1)) {
-      const un = L.filter(o => o.trains === 1 && o.cout <= rapide.cout * 2 + 60);
-      if (un.length) {
-        out.push({ type: "direct", ...premier(un, o => o.cout + 1.5 * o.velo) });
-      }
+      const un = L.filter(o => o.trains === 1 && o.cout <= conseil.cout * 2 + 60);
+      if (un.length) out.push({ type: "direct", ...premier(un, o => o.cout + 1.5 * o.velo) });
     }
     return out;
   }

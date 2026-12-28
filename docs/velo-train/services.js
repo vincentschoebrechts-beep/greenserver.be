@@ -125,7 +125,11 @@
   function proposer(H, q, reel) {
     const velo = { type: "velo", mn: reel.direct[1], km: reel.direct[0], cout: reel.direct[1] };
     const R = V.options(H, q, reel);
-    if (q.direct) R.liste = R.liste.filter(o => o.trains === 1);
+    let sansDirect = false;
+    if (q.direct) {
+      const un = R.liste.filter(o => o.trains === 1);
+      if (un.length || velo.km <= 80) R.liste = un; else sansDirect = true;      // mieux vaut une correspondance que 300 km à vélo
+    }
     const P = V.choisir(R).map(o => {
       const trains = V.detailler(H, q, R, o);
       if (!trains) return null;
@@ -133,12 +137,16 @@
       const p = { type: o.type, trains, acces: reel.acces?.[ga] || estime(H, ga, q.de, q), sortie: reel.sortie?.[gb] || estime(H, gb, q.a, q) };
       return heures(p, q);
     }).filter(Boolean).filter((p, i, T) => T.findIndex(x => x.debut === p.debut && x.fin === p.fin && x.trains[0].de === p.trains[0].de) === i);
-    if (q.direct && P.length) P[0].type = "direct";
     const cout = p => q.mode === "arrivee" ? q.minute - p.debut : p.fin - q.minute;
     P.forEach(p => { p.cout = cout(p); });
     heures(velo, q);
-    if (!P.length || velo.cout <= P[0].cout) return [velo, ...P.filter(p => p.type !== "rapide" || p.cout < velo.cout * 1.5)];
-    return velo.km <= 80 ? [...P, velo] : P;                     // au-delà, « tout à vélo » n'aide personne
+    let L = [...P, velo];
+    if (P.length && velo.cout <= P[0].cout) {                       // le vélo seul arrive avant : il passe en premier
+      L = [velo, ...P.filter(p => p.cout < velo.cout * 1.5 + 20 && p.type !== "rapide")];
+      L.forEach(p => { if (p.type === "conseil") p.type = "train"; });
+    } else if (P.length && velo.km > 80) L = P;                      // au-delà, « tout à vélo » n'aide personne
+    L.sansDirect = sansDirect;
+    return L;
   }
   const estime = (H, i, P, q) => { const g = H.gares[i], d = V.km(...P, g.lat, g.lon) * V.DETOUR; return [d, d / q.vitesse * 60]; };
 
@@ -198,14 +206,17 @@
   }
   function etiquette(p) {
     const rue = p.street || (p.osm_key === "highway" ? p.name : ""), adr = [rue, p.housenumber].filter(Boolean).join(" ");
+    const village = p.district || p.locality;
     const lieu = [p.postcode, p.city || p.town || p.village || (p.type === "city" ? "" : p.county)].filter(Boolean).join(" ");
-    return [...new Set([p.name && p.name !== rue ? p.name : "", adr, lieu].filter(Boolean))].join(", ");
+    return [...new Set([p.name && p.name !== rue ? p.name : "", adr, village && !lieu.includes(village) ? village : "", lieu].filter(Boolean))].join(", ");
   }
   async function adresses(texte, lang, max) {
     const l = lang === "nl" ? "" : "&lang=" + lang;
     const d = await lire(`${PHOTON}api/?q=${encodeURIComponent(texte)}&limit=10&bbox=2.54,49.49,6.41,51.51${l}`, 8000);
     const vus = new Set(), L = [];
-    for (const f of d.features || []) {
+    // le nom exact d'une commune passe avant les commerces et les rues qui portent ce nom
+    const t0 = lisse(texte), lieuDit = f => /^(city|town|village|district|locality)$/.test(f.properties.type) && lisse(f.properties.name || "") === t0 ? 0 : 1;
+    for (const f of (d.features || []).slice().sort((x, y) => lieuDit(x) - lieuDit(y))) {
       const p = f.properties, t = etiquette(p);
       if (p.countrycode !== "BE" || !t || vus.has(t)) continue;
       vus.add(t); L.push({ texte: t, lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0] });

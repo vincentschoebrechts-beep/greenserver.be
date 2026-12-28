@@ -36,6 +36,9 @@ TRAJETS = [
     ("Hemiksem", "Grote Markt, Antwerpen", SAM, "11:00", "depart", {}),
     ("Trou du Bois, Xhendelesse", "Sankt Vith", SAM, "09:00", "depart", {}),
     ("Namur", "Dinant", DIM, "10:00", "depart", {"noeuds": 1}),
+    ("Moerzeke", "Baasrode", SAM, "14:00", "depart", {"noeuds": 1}),
+    ("Sint-Niklaas", "Gent", SAM, "10:00", "depart", {"noeuds": 1}),
+    ("La Louvière", "Bastogne", MER, "09:00", "depart", {}),
     ("Tournai", "Maaseik", MER, "22:30", "depart", {}),
 ]
 
@@ -78,6 +81,7 @@ with sync_playwright() as pw:
         dt = time.time() - t1; pg.wait_for_timeout(2500)
         E = pg.evaluate("window.__vt ? window.__vt() : null")
         print(f"\n== {i} {de} -> {a} | {j} {mode} {h} {opt or ''} ({dt:.1f} s) | {pg.input_value('#de')} -> {pg.input_value('#a')}")
+        print("   appels :", pg.evaluate("performance.getEntriesByType('resource').filter(e => /osrm|routed|photon|githubusercontent|noeuds.json/.test(e.name)).map(e => e.name.split('/')[2] + ' ' + Math.round(e.startTime) + '+' + Math.round(e.duration)).join(', ')"))
         msg = pg.inner_text("#etat").strip()
         if msg: print("   message :", msg)
         if err: print("   ERREUR :", err)

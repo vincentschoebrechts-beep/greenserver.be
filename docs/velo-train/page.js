@@ -141,7 +141,7 @@
       const droit = (a, b, [k, mn]) => ({ trace: [a, b], km: k, mn, bacs: [], voies: [], estime: true });
       p.velos = P ? [droit(q.de, P[0], p.acces), droit(P[1], q.a, p.sortie)] : [droit(q.de, q.a, [p.km, p.mn])];
     }
-    dire(etat.approx ? T.approx : etat.propositions.some(x => x.trains) ? "" : T.sans, true);
+    dire(etat.approx ? T.approx : etat.propositions.sansDirect ? T.sansDirect : etat.propositions.some(x => x.trains) ? "" : T.sans, true);
     afficher(); dessiner();
   }
 
@@ -165,7 +165,7 @@
   }
 
   function afficher() {
-    const nom = { rapide: T.rapide, peu: T.peu, direct: T.directp, velo: T.velo };
+    const nom = { conseil: T.conseil, train: T.train, rapide: T.rapide, peu: T.peu, direct: T.directp, velo: T.velo };
     $("props").innerHTML = etat.propositions.map((p, i) => `<button type="button" class="prop" data-i="${i}" aria-pressed="${p === choisie}">
       <span class="t">${nom[p.type]}</span><span class="d">${dur(p.duree)}</span>
       <span class="h">${hm(p.debut)} → ${hm(p.fin)}</span><span></span>
