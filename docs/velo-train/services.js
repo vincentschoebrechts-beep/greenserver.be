@@ -187,6 +187,25 @@
     return { etat, p };
   }
 
+  /* ---------- Temps réel (iRail) ---------- */
+  const hBruxelles = new Intl.DateTimeFormat("fr-BE", { timeZone: "Europe/Brussels", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const minuteDe = ts => { const [h, m] = hBruxelles.format(new Date(ts * 1000)).split(/\D+/).map(Number); return h * 60 + m; };
+  /* Pour chaque train : { dep, arr } (retards en minutes), voie, supprime ; null si iRail ne connaît pas ce train. */
+  async function tempsReel(H, trains, iso) {
+    const [a, m, j] = iso.split("-");
+    return Promise.all(trains.map(async t => {
+      try {
+        const d = await lire(`https://api.irail.be/vehicle/?id=BE.NMBS.${encodeURIComponent(t.nom.replace(/\s+/g, ""))}&date=${j}${m}${a.slice(2)}&format=json`, 8000);
+        const L = d.stops.stop, arret = (i, champ, minute) => L.find(x => x.stationinfo.id.slice(-7) === H.gares[i].uic && minuteDe(x[champ]) === ((minute % 1440) + 1440) % 1440);
+        const x = arret(t.de, "scheduledDepartureTime", t.depart), y = arret(t.a, "scheduledArrivalTime", t.arrivee);
+        if (!x || !y) return null;
+        const oui = v => v === "1" || v === 1;
+        return { dep: Math.round(x.departureDelay / 60), arr: Math.round(y.arrivalDelay / 60), voie: /^\?*$/.test(x.platform || "") ? "" : x.platform,
+          autreVoie: x.platforminfo && x.platforminfo.normal === "0", parti: oui(x.left), arrive: oui(y.arrived), supprime: oui(x.departureCanceled) || oui(y.arrivalCanceled) || oui(x.canceled) || oui(y.canceled) };
+      } catch (e) { return null; }
+    }));
+  }
+
   /* ---------- Adresses ---------- */
   const lisse = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   const MOTS = /\b(gare|station|statie|bahnhof|bf|de|du|van|von|halte|treinstation)\b/g;
@@ -244,5 +263,5 @@
     return p ? { belge: p.countrycode === "BE", texte: etiquette(p) } : null;
   }
 
-  return { chercher, distances, detail, gares, communes, adresses, inverse, dansBelgique };
+  return { chercher, distances, detail, proposer, tempsReel, gares, communes, adresses, inverse, dansBelgique };
 });

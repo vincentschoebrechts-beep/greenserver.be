@@ -114,7 +114,7 @@
   /* ---------- Calcul ---------- */
   $("f").addEventListener("submit", async ev => {
     ev.preventDefault();
-    const n = ++jeton; $("go").disabled = true; $("res").innerHTML = ""; sens = []; vider();
+    const n = ++jeton; $("go").disabled = true; $("res").innerHTML = ""; sens = []; vider(); if (H) H.toutReprendre();
     try {
       if (!H || !N) { dire(T.charge); try { await prets; } catch (e) { throw new Error(T.eHor); } }
       const [de, a] = [await lieu("de"), await lieu("a")], ar = $("ar").checked, coche = x => document.querySelector(`[name=${x}]:checked`).value;
@@ -149,7 +149,40 @@
       p.velos = P ? [droit(q.de, P[0], p.acces), droit(P[1], q.a, p.sortie)] : [droit(q.de, q.a, [p.km, p.mn])];
     }
     if (sens.every(y => y.choisie.velos)) dire("");
-    afficher(); dessiner();
+    afficher(); dessiner(); direct(k, n);
+  }
+
+  /* ---------- Retards : seulement pour les trajets du jour, une fois le résultat affiché ---------- */
+  const maintenant = () => { const [h, m] = bruxelles({ hour: "2-digit", minute: "2-digit" }).split(":").map(Number); return h * 60 + m; };
+  async function direct(k, n) {
+    const x = sens[k], p = x && x.choisie;
+    if (!p || !p.trains || x.etat.q.jour !== aujourdhui() || p.trains[p.trains.length - 1].arrivee < maintenant() - 60) return;
+    const R = await S.tempsReel(H, p.trains, x.etat.q.jour);
+    if (n !== jeton || sens[k] !== x || x.choisie !== p) return;
+    p.reel = { trains: R, heure: maintenant() };
+    afficher();
+  }
+  setInterval(() => { if (!document.hidden) sens.forEach((x, k) => direct(k, jeton)); }, 120000);      // toutes les 2 minutes
+
+  /* Ce qui empêche le trajet de se passer comme prévu : { texte, train } ; train : celui qu'il faut éviter. */
+  function souci(p) {
+    if (!p.reel) return null;
+    const R = p.reel.trains;
+    for (let i = 0; i < R.length; i++) {
+      if (R[i] && R[i].supprime) return { texte: T.supprime(p.trains[i].nom), train: p.trains[i].nom };
+      if (!i || !R[i - 1]) continue;
+      const reste = p.trains[i].depart + (R[i] ? R[i].dep : 0) - p.trains[i - 1].arrivee - R[i - 1].arr;
+      if (reste < 1) return { texte: T.manquee(gare(p.trains[i].de)), train: p.trains[i].nom };
+      if (reste < 5) return { texte: T.menacee(gare(p.trains[i].de), reste), train: p.trains[i].nom };
+    }
+    return null;
+  }
+  async function autre(k, nom) {
+    const x = sens[k], n = jeton, { q, reel, noms, approx } = x.etat;
+    H.exclure(q.jour, nom);
+    const P = S.proposer(H, q, reel);
+    x.etat = { q, H, N, reel, noms, approx, propositions: P };
+    await choisir(k, P[0], n);
   }
 
   /* ---------- Affichage ---------- */
@@ -182,6 +215,13 @@
       <div class="detail">${choisie.velos ? fiche(etat, choisie, nom) : ""}</div></section>`;
     }).join("") + (sens.length > 1 && sens.every(x => x.choisie.prix) ? `<p class="panel total">${T.totalAR(euro(sens.reduce((s, x) => s + total(x.choisie), 0)))}</p>` : "");
   }
+  function suivi(p, i) {
+    const r = p.reel && p.reel.trains[i];
+    if (!r) return "";
+    if (r.supprime) return `<div class="rt grave">${T.annule}</div>`;
+    const v = r.voie ? `<b class="voie${r.autreVoie ? " autre" : ""}">${T.voie} ${ech(r.voie)}</b>` : "", s = x => (x > 0 ? "+" : "") + x + " min";
+    return `<div class="rt ${r.dep > 0 || r.arr > 0 ? "retard" : "ok"}">${v} ${r.dep > 0 || r.arr > 0 ? T.retard(s(r.dep), s(r.arr)) : T.aLheure}</div>`;
+  }
   function fiche(etat, p, nom) {
     const [A, B] = etat.noms, L = [];
     const velo = (h, l, v) => `<li class="velo"><span class="hh">${hm(h)}</span><span class="lieu-nom">${ech(l)}</span>
@@ -194,13 +234,15 @@
       p.trains.forEach((t, i) => {
         if (i) L.push(`<li><span class="hh">${hm(p.trains[i - 1].arrivee)}</span><span class="lieu-nom">${ech(gare(t.de))}</span><div class="corr">${T.attente(t.depart - p.trains[i - 1].arrivee)}</div></li>`);
         L.push(`<li class="train"><span class="hh">${hm(t.depart)}</span><span class="lieu-nom">${i ? "" : ech(gare(t.de))}</span>${i ? "" : `<div class="corr">${T.gareAvant(V.MARGE_GARE)}</div>`}
-          <div><strong>${ech(t.nom)}</strong> <span class="quoi">${T.vers} ${ech(vers(t.vers))}, ${T.arrets(t.arrets.length - 1)}, ${dur(t.arrivee - t.depart)}</span></div></li>`);
+          <div><strong>${ech(t.nom)}</strong> <span class="quoi">${T.vers} ${ech(vers(t.vers))}, ${T.arrets(t.arrets.length - 1)}, ${dur(t.arrivee - t.depart)}</span></div>${suivi(p, i)}</li>`);
       });
       const f = p.trains[p.trains.length - 1];
       if (p.velos[1].km >= 0.05) L.push(velo(f.arrivee, gare(f.a), p.velos[1]));
     } else L.push(velo(p.debut, A.texte, p.velos[0]));
-    L.push(`<li class="fin"><span class="hh">${hm(p.fin)}</span><span class="lieu-nom">${ech(B.texte)}</span></li>`);
-    return `<div class="panel"><h3>${nom[p.type]} · ${dur(p.duree)}</h3><ol class="fil">${L.join("")}</ol>
+    const dernier = p.reel && p.reel.trains[p.trains.length - 1], tard = dernier && !dernier.supprime ? dernier.arr : 0;
+    L.push(`<li class="fin"><span class="hh">${hm(p.fin)}</span><span class="lieu-nom">${ech(B.texte)}</span>${tard > 0 && !souci(p) ? `<div class="rt retard">${T.arrivee(hm(p.fin + tard))}</div>` : ""}</li>`);
+    const ennui = p.trains && souci(p);
+    return `<div class="panel"><h3>${nom[p.type]} · ${dur(p.duree)}</h3>${ennui ? `<div class="note-box"><p>${ech(ennui.texte)}</p><button type="button" class="btn ghost autre" data-train="${ech(ennui.train)}">${T.autre}</button></div>` : ""}<ol class="fil">${L.join("")}</ol>${p.reel ? `<p class="rt-pied">${p.reel.trains.some(Boolean) ? T.reel(hm(p.reel.heure)) : T.pasReel}</p>` : ""}
       ${p.trains ? `<div class="bon"><p><strong>${T.prix(euro(total(p)))}</strong></p><p>${T.prixDetail(euro(p.prix.adulte), euro(p.prix.velo), p.prix.pointe, euro(p.prix.reduit))}${p.prix.aeroport ? " " + T.aeroport : ""}</p><p>${T.places}</p><p><a href="${T.site}" target="_blank" rel="noopener">${T.verif}</a></p></div>` : ""}
       ${p.velos.some(v => v.estime) ? "" : `<div class="actions"><button type="button" class="btn ghost gpx">${T.gpx}</button></div>`}</div>`;
   }
@@ -208,6 +250,7 @@
     const k = +e.target.closest(".sens")?.dataset.k, b = e.target.closest(".prop");
     if (b) choisir(k, sens[k].etat.propositions[+b.dataset.i], jeton);
     else if (e.target.closest(".gpx")) gpx(k);
+    else if (e.target.closest(".autre")) autre(k, e.target.closest(".autre").dataset.train);
   });
 
   function gpx(k) {

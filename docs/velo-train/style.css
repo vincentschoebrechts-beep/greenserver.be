@@ -86,3 +86,14 @@ sup { line-height: 0; font-size: .6em; margin-left: .15em; }
 .vapeur { animation: vapeur 2.4s ease-in-out 3; }
 @media (prefers-reduced-motion: reduce) { .vapeur { animation: none; } }
 @media (max-width: 480px) { .montants { width: 100%; } .montants a { flex: 1; } }
+/* Retards */
+.rt { font-size: .95rem; font-weight: 600; margin-top: .15rem; }
+.rt.ok { color: var(--green); }
+.rt.retard { color: var(--train); }
+.rt.grave { color: #b3261e; }
+@media (prefers-color-scheme: dark) { .rt.grave { color: #ff8a80; } }
+.voie { display: inline-block; padding: 0 .45rem; margin-right: .3rem; border: 1px solid currentColor; border-radius: 3px; color: var(--ink); font-weight: 600; }
+.voie.autre { color: var(--train); }
+.rt-pied { margin: .9rem 0 0; font-size: .88rem; color: var(--muted); }
+.detail .note-box { margin: 0 0 1rem; background: var(--plate-2); }
+.detail .note-box p { margin: 0 0 .6rem; font-weight: 600; }

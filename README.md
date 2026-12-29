@@ -71,6 +71,7 @@ Version simplifiée de l'application du dépôt `velo-train` : Belgique seulemen
 - **Horaires SNCB** : le workflow « Vélo + Train : données » les compile chaque nuit sur la branche `velo-train-data`, que la page lit. Le 1er du mois, il met aussi à jour `docs/velo-train/data/` (points-nœuds, communes et copie de secours des horaires).
 - **Règles** : 5 min de marge en gare, 7 min au minimum par correspondance, ni bus de remplacement ni gares bruxelloises interdites aux vélos.
 - **Prix** : estimé par `prix()` dans `moteur.js` (barème SNCB du 01.02.2026, +4,06 % au 01.02.2027). À revoir à chaque changement de tarif, en février.
+- **Retards et voies** : pour les trajets du jour, demandés à iRail par le navigateur après l'affichage du résultat, puis toutes les 2 minutes.
 - **Bateau** : seulement les bacs empruntés par un itinéraire cyclable balisé d'OpenStreetMap.
 - **Essais** : le workflow « Vélo + Train : essais » calcule une vingtaine de vrais trajets et compare les trains avec iRail. Les captures arrivent sur la branche `velo-train-essais`.
 

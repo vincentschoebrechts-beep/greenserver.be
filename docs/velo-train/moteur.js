@@ -37,7 +37,10 @@
         return j;
       });
       this._jours = new Map();
+      this.exclus = new Set();                                  // « jour/train » supprimés ou devenus impossibles à attraper
     }
+    exclure(iso, nom) { this.exclus.add(this.indiceJour(iso) + "/" + nom); this._jours.clear(); }
+    toutReprendre() { if (this.exclus.size) { this.exclus.clear(); this._jours.clear(); } }
     indiceJour(iso) { return Date.parse(iso + "T00:00:00Z") / 864e5 - this.jour0; }
     couvre(iso) { const k = this.indiceJour(iso); return k >= 0 && k < this.d.jours; }
     premierJour() { return new Date((this.jour0 + 1) * 864e5).toISOString().slice(0, 10); }
@@ -54,6 +57,7 @@
         if (k + j < 0 || k + j >= this.d.jours) continue;
         for (let t = 0; t < trains.length; t++) {
           if (!this.cal[trains[t][2]][k + j]) continue;
+          if (this.exclus.size && this.exclus.has((k + j) + "/" + trains[t][3])) continue;
           const n = motifs[trains[t][0]][0].length;
           L.push([t, trains[t][1] + j * 1440, n]);
           nc += n - 1;
