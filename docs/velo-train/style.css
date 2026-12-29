@@ -6,7 +6,7 @@
 .vt .lead { margin: .4rem 0 1.4rem; }
 .vt-grille { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
 .vt-grille > div { min-width: 0; }
-.droite { position: sticky; top: 16px; height: calc(100vh - 32px); min-height: 480px; display: flex; flex-direction: column; gap: .8rem; }
+.droite { position: sticky; top: 16px; height: calc(100vh - 236px); min-height: 440px; display: flex; flex-direction: column; gap: .8rem; }
 #carte { flex: 1; min-height: 0; position: relative; border: 1px solid var(--rule); border-radius: 4px; background: var(--plate-2); z-index: 0; font-family: "Barlow", sans-serif; }
 .vt form { display: grid; gap: .9rem; }
 .vt input[type="date"], .vt input[type="time"] { font: 400 1rem/1.3 "Barlow", sans-serif; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: .55rem .6rem; width: 100%; min-width: 0; }

@@ -74,6 +74,8 @@ Version simplifiée de l'application du dépôt `velo-train` : Belgique seulemen
 - **Bateau** : seulement les bacs empruntés par un itinéraire cyclable balisé d'OpenStreetMap.
 - **Essais** : le workflow « Vélo + Train : essais » calcule une vingtaine de vrais trajets et compare les trains avec iRail. Les captures arrivent sur la branche `velo-train-essais`.
 
+Après un changement dans `docs/velo-train`, lancer `python outils/velo_train/version.py` avant le commit : les visiteurs reçoivent tout de suite la nouvelle version.
+
 Les deux workflows se lancent aussi à la main dans l'onglet Actions.
 
 ## Panier commun (`/share/`)
