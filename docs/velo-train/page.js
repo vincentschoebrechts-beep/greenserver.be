@@ -125,7 +125,8 @@
       const commun = { vitesse: +$("vit").value, noeuds: $("noeuds").checked, direct: $("direct").checked }, p = x => [x.lat, x.lon];
       const voyages = [[de, a, { ...commun, de: p(de), a: p(a), jour: $("jour").value, minute: minute("heure"), mode: coche("mode"), moyen: coche("moyen") }]];
       if (ar) voyages.push([a, de, { ...commun, de: p(a), a: p(de), jour: $("jour2").value, minute: minute("heure2"), mode: "depart", moyen: coche("moyen2") }]);
-      const E = await Promise.all(voyages.map(([x, y, q]) => S.chercher(H, N, q).then(e => ({ etat: { ...e, noms: [x, y] }, choisie: e.propositions[0] }))));
+      const distances = S.distances(H, voyages[0][2]); distances.catch(() => { /* signalé plus bas */ });
+      const E = await Promise.all(voyages.map(([x, y, q], k) => S.chercher(H, N, q, distances, k > 0).then(e => ({ etat: { ...e, noms: [x, y] }, choisie: e.propositions[0] }))));
       if (n !== jeton) return;
       sens = E;
       await Promise.all(sens.map((x, k) => choisir(k, x.choisie, n)));
@@ -159,16 +160,8 @@
   const gare = i => H.gares[i][lang];
   const vers = x => (H.gares.find(g => g.fr === x || g.nl === x || g.de === x) || { [lang]: x })[lang];
 
-  function paques(a) {
-    const b = a % 19, c = a / 100 | 0, d = a % 100, e = c >> 2, f = c % 4, g = (c + 8) / 25 | 0, h = (c - g + 1) / 3 | 0, i = (19 * b + c - e - h + 15) % 30,
-      l = (32 + 2 * f + 2 * (d >> 2) - i - d % 4) % 7, m = (b + 11 * i + 22 * l) / 451 | 0, n = i + l - 7 * m + 114;
-    return Date.UTC(a, (n / 31 | 0) - 1, n % 31 + 1);
-  }
-  function pointe(iso, m) {                          // 6 h 01 – 8 h 59 et 16 h 01 – 17 h 59, en semaine
-    const t = Date.parse(iso + "T00:00:00Z") + Math.floor(m / 1440) * 864e5, d = new Date(t), p = paques(d.getUTCFullYear()); m = ((m % 1440) + 1440) % 1440;
-    const ferie = ["01-01", "05-01", "07-21", "08-15", "11-01", "11-11", "12-25"].includes(d.toISOString().slice(5, 10)) || [1, 39, 50].some(k => t === p + k * 864e5);
-    return !(ferie || d.getUTCDay() % 6 === 0) && ((m >= 361 && m <= 539) || (m >= 961 && m <= 1079));
-  }
+  const euro = x => x.toLocaleString(T.loc, { style: "currency", currency: "EUR" });
+  const total = p => p.prix ? p.prix.adulte + p.prix.velo : 0;
 
   const quand = (iso, m) => Date.parse(iso + "T00:00:00Z") / 6e4 + m;
   function remarque(k) {
@@ -185,9 +178,9 @@
       <div class="props">${etat.propositions.map((p, i) => `<button type="button" class="prop" data-i="${i}" aria-pressed="${p === choisie}">
       <span class="t">${nom[p.type]}</span><span class="d">${dur(p.duree)}</span>
       <span class="h">${hm(p.debut)} → ${hm(p.fin)}</span><span></span>
-      <span class="r">${p.trains ? `${ech(gare(p.trains[0].de))} → ${ech(gare(p.trains[p.trains.length - 1].a))}, ${T.corr(p.trains.length - 1)} · ` : ""}${kms(p.km)} ${T.avelo}</span></button>`).join("")}</div>
+      <span class="r">${p.trains ? `${ech(gare(p.trains[0].de))} → ${ech(gare(p.trains[p.trains.length - 1].a))}, ${T.corr(p.trains.length - 1)} · ` : ""}${kms(p.km)} ${T.avelo}${p.prix ? ` · ${T.environ} ${euro(total(p))}` : ""}</span></button>`).join("")}</div>
       <div class="detail">${choisie.velos ? fiche(etat, choisie, nom) : ""}</div></section>`;
-    }).join("");
+    }).join("") + (sens.length > 1 && sens.some(x => x.choisie.prix) ? `<p class="panel total">${T.totalAR(euro(sens.reduce((s, x) => s + total(x.choisie), 0)))}</p>` : "");
   }
   function fiche(etat, p, nom) {
     const [A, B] = etat.noms, L = [];
@@ -207,9 +200,8 @@
       if (p.velos[1].km >= 0.05) L.push(velo(f.arrivee, gare(f.a), p.velos[1]));
     } else L.push(velo(p.debut, A.texte, p.velos[0]));
     L.push(`<li class="fin"><span class="hh">${hm(p.fin)}</span><span class="lieu-nom">${ech(B.texte)}</span></li>`);
-    const pt = p.trains && pointe(etat.q.jour, p.trains[0].depart);
     return `<div class="panel"><h3>${nom[p.type]} · ${dur(p.duree)}</h3><ol class="fil">${L.join("")}</ol>
-      ${p.trains ? `<div class="bon"><p>${T.supp(pt ? 5 : 3, pt)}</p><p>${T.places}</p><p><a href="${T.site}" target="_blank" rel="noopener">${T.verif}</a></p></div>` : ""}
+      ${p.trains ? `<div class="bon"><p><strong>${T.prix(euro(total(p)))}</strong></p><p>${T.prixDetail(euro(p.prix.adulte), euro(p.prix.velo), p.prix.pointe, euro(p.prix.reduit))}${p.prix.aeroport ? " " + T.aeroport : ""}</p><p>${T.places}</p><p><a href="${T.site}" target="_blank" rel="noopener">${T.verif}</a></p></div>` : ""}
       ${p.velos.some(v => v.estime) ? "" : `<div class="actions"><button type="button" class="btn ghost gpx">${T.gpx}</button></div>`}</div>`;
   }
   $("res").addEventListener("click", e => {
@@ -249,7 +241,7 @@
   $("jour").addEventListener("change", () => { if ($("jour2").value < $("jour").value) $("jour2").value = $("jour").value; });
 
   // utilisé par outils/velo_train/essais.py : le résultat affiché, sans les tracés
-  if (location.hash === "#essai") window.__vt = k => sens[k || 0] && (({ etat }) => ({ propositions: etat.propositions.map(p => ({ type: p.type, debut: p.debut, fin: p.fin, duree: p.duree, km: p.km,
+  if (location.hash === "#essai") window.__vt = k => sens[k || 0] && (({ etat }) => ({ propositions: etat.propositions.map(p => ({ type: p.type, prix: p.prix, debut: p.debut, fin: p.fin, duree: p.duree, km: p.km,
     pret: p.trains && etat.q.minute + p.acces[1] + V.MARGE_GARE, velos: p.velos && p.velos.map(v => ({ km: v.km, mn: v.mn, voies: v.voies, numeros: v.numeros, bacs: v.bacs })),
     trains: p.trains && p.trains.map(t => ({ ...t, de: H.gares[t.de].fr, a: H.gares[t.a].fr, uicDe: H.gares[t.de].uic, uicA: H.gares[t.a].uic })) })) }))(sens[k || 0]);
 

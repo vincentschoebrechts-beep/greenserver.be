@@ -96,7 +96,7 @@ with sync_playwright() as pw:
         if err: print("   ERREUR :", err)
         for p in (E or {}).get("propositions", []) + ([None] + R["propositions"] if R else []):
             if p is None: print("   -- retour"); continue
-            print(f"   [{p['type']}] {hm(p['debut'])}->{hm(p['fin'])} {p['duree']:.0f} min, {p['km']:.1f} km vélo", " | ".join(f"{t['de']} {hm(t['depart'])} {t['nom']} {t['a']} {hm(t['arrivee'])}" for t in p.get("trains") or []))
+            print(f"   [{p['type']}] {hm(p['debut'])}->{hm(p['fin'])} {p['duree']:.0f} min, {p['km']:.1f} km vélo{' %.2f EUR' % (p['prix']['adulte'] + p['prix']['velo']) if p.get('prix') else ''}", " | ".join(f"{t['de']} {hm(t['depart'])} {t['nom']} {t['a']} {hm(t['arrivee'])}" for t in p.get("trains") or []))
             for v in p.get("velos") or []:
                 print("       vélo", round(v["km"], 1), "km", round(v["mn"]), "min", v["voies"], v["numeros"] or "", v["bacs"] or "")
             if p.get("trains"):

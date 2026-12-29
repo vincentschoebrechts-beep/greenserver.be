@@ -69,3 +69,4 @@ sup { line-height: 0; font-size: .6em; margin-left: .15em; }
 .sens > h2 { margin: 1.2rem 0 0; font-size: 1.6rem; }
 .sens > .note-box { margin: .8rem 0 0; }
 .detail h3 { margin: 0 0 .8rem; font-size: 1.4rem; }
+.total { margin: 1.2rem 0 0; font-weight: 600; }

@@ -109,9 +109,13 @@
   }
 
   /* Calcul complet : distances réelles, puis propositions. Les tracés sont demandés à l'affichage (voir detail). */
-  async function chercher(H, N, q) {
+  /* commun : distances déjà demandées ; inverse : elles l'ont été pour l'autre sens (aller-retour). */
+  async function chercher(H, N, q, commun, inverse) {
     let reel, approx = false;
-    try { reel = await distances(H, q); } catch (e) { reel = {}; approx = true; }
+    try {
+      const v = await (commun || distances(H, q));
+      reel = inverse ? { acces: v.sortie, sortie: v.acces, direct: v.direct } : v;
+    } catch (e) { reel = {}; approx = true; }
     if (!reel.direct) { const d = V.km(...q.de, ...q.a) * V.DETOUR; reel.direct = [d, d / q.vitesse * 60]; }
     if (q.noeuds && N && !approx) reel = parNoeuds(N, H, q, reel);
     return { q, H, N, reel, approx, propositions: proposer(H, q, reel) };
@@ -143,10 +147,11 @@
       L.forEach(p => { if (p.type === "conseil") p.type = "train"; });
     } else if (P.length && velo.km > 80) L = P;                      // au-delà, « tout à vélo » n'aide personne
     L.sansDirect = sansDirect;
-    return L;
+    return avecPrix(H, q, L);
   }
   const estime = (H, i, P, q) => { const g = H.gares[i], d = V.km(...P, g.lat, g.lon) * V.DETOUR; return [d, d / q.vitesse * 60]; };
 
+  const avecPrix = (H, q, L) => { for (const p of L) if (p.trains && !p.prix) p.prix = V.prix(H, p.trains, q.jour, p.trains[0].depart); return L; };
   function heures(p, q) {
     if (p.type === "velo") {
       p.debut = q.mode === "arrivee" ? q.minute - p.mn : q.minute; p.fin = p.debut + p.mn;
@@ -239,5 +244,5 @@
     return p ? { belge: p.countrycode === "BE", texte: etiquette(p) } : null;
   }
 
-  return { chercher, detail, gares, communes, adresses, inverse, dansBelgique };
+  return { chercher, distances, detail, gares, communes, adresses, inverse, dansBelgique };
 });

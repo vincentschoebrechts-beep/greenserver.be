@@ -275,5 +275,57 @@
     bacAccepte(P) { return this.bacs.find(b => b.p.some(p => km(P[0], P[1], p[0], p[1]) < 0.4)); }
   }
 
-  return { Horaires, Noeuds, options, choisir, detailler, garesProches, rayon, km, depolyligne, MARGE_GARE, BAC_ATTENTE, DETOUR, SANS_VELO };
+  /* ---------- Prix ---------- */
+  // Tarif SNCB du 01.02.2026, 2e classe, trajet simple : la droite retrouve le barème publié, à 10 cents près.
+  // +4,06 % au 01.02.2027 (supplément vélo inchangé). Week-end et jours fériés : -30 % ; jeunes, seniors, BIM : -40 %.
+  const TARIF = { base: 1.41, km: 0.1689, min: 2.6151, plafond: 118, week: 0.7, reduit: 0.6, vPointe: 5, vCreux: 3, aeroport: 7.1 };
+
+  /* Kilomètres de voie, estimés par la suite des gares la plus courte entre a et b. */
+  function kmRail(H, a, b) {
+    if (!H._voies) {
+      const V = H.gares.map(() => new Map());
+      for (const [g] of H.d.motifs) for (let i = 1; i < g.length; i++) {
+        const [x, y] = [H.gares[g[i - 1]], H.gares[g[i]]], d = km(x.lat, x.lon, y.lat, y.lon);
+        V[x.i].set(y.i, d); V[y.i].set(x.i, d);
+      }
+      // un train qui saute des gares coupe les courbes : on garde le chemin par les gares intermédiaires
+      const L = []; V.forEach((m, x) => m.forEach((d, y) => { if (x < y) L.push([d, x, y]); }));
+      L.sort((p, q) => q[0] - p[0]);
+      H._voies = V;
+      for (const [d, x, y] of L) if (d > 2) {
+        V[x].delete(y); V[y].delete(x);
+        if (chemin(V, x, y, d * 1.25) === INF) { V[x].set(y, d); V[y].set(x, d); }
+      }
+    }
+    return chemin(H._voies, a, b, INF) * 1.04;
+  }
+  function chemin(V, a, b, max) {
+    const D = new Map([[a, 0]]), fait = new Set();
+    for (;;) {
+      let u = -1, m = INF;
+      for (const [k, d] of D) if (d < m && !fait.has(k)) { m = d; u = k; }
+      if (u < 0 || m > max) return INF;
+      if (u === b) return m;
+      fait.add(u);
+      for (const [v, d] of V[u]) if (!(D.get(v) <= m + d)) D.set(v, m + d);
+    }
+  }
+
+  function paques(a) {
+    const b = a % 19, c = a / 100 | 0, d = a % 100, e = c >> 2, f = c % 4, g = (c + 8) / 25 | 0, h = (c - g + 1) / 3 | 0, i = (19 * b + c - e - h + 15) % 30,
+      l = (32 + 2 * f + 2 * (d >> 2) - i - d % 4) % 7, m = (b + 11 * i + 22 * l) / 451 | 0, n = i + l - 7 * m + 114;
+    return Date.UTC(a, (n / 31 | 0) - 1, n % 31 + 1);
+  }
+  /* Prix d'un trajet : { adulte, reduit, velo, pointe } ; jour ISO et minute du premier train. */
+  function prix(H, trains, iso, m) {
+    const t = Date.parse(iso + "T00:00:00Z") + Math.floor(m / 1440) * 864e5, d = new Date(t), p = paques(d.getUTCFullYear()); m = ((m % 1440) + 1440) % 1440;
+    const libre = d.getUTCDay() % 6 === 0 || ["01-01", "05-01", "07-21", "08-15", "11-01", "11-11", "12-25"].includes(d.toISOString().slice(5, 10)) || [1, 39, 50].some(k => t === p + k * 864e5);
+    const pointe = !libre && ((m >= 361 && m <= 539) || (m >= 961 && m <= 1079));      // 6 h 01 – 8 h 59 et 16 h 01 – 17 h 59
+    const index = t >= Date.UTC(2027, 1, 1) ? 1.0406 : 1, plein = TARIF.base + TARIF.km * Math.min(TARIF.plafond, Math.max(3, kmRail(H, trains[0].de, trains[trains.length - 1].a)));
+    const bouts = [H.gares[trains[0].de].uic, H.gares[trains[trains.length - 1].a].uic], aeroport = bouts.includes("8819406");
+    const rond = x => Math.round((Math.max(TARIF.min, x) + (aeroport ? TARIF.aeroport : 0)) * index * 10) / 10;
+    return { adulte: rond(plein * (libre ? TARIF.week : 1)), reduit: rond(plein * TARIF.reduit), velo: pointe ? TARIF.vPointe : TARIF.vCreux, pointe, aeroport };
+  }
+
+  return { Horaires, Noeuds, prix, kmRail, options, choisir, detailler, garesProches, rayon, km, depolyligne, MARGE_GARE, BAC_ATTENTE, DETOUR, SANS_VELO };
 });
