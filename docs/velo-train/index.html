@@ -59,6 +59,26 @@
           <div class="field"><label for="jour" data-t="date"></label><input type="date" id="jour" required></div>
           <div class="field"><label for="heure" data-t="heure"></label><input type="time" id="heure" required></div>
         </div>
+        <div class="field"><span class="lbl" id="moyen-t" data-t="moyen"></span>
+          <div class="seg trois" role="radiogroup" aria-labelledby="moyen-t">
+            <label><input type="radio" name="moyen" value="mieux" checked><span data-t="mieux"></span></label>
+            <label><input type="radio" name="moyen" value="train"><span data-t="train"></span></label>
+            <label><input type="radio" name="moyen" value="velo"><span data-t="velo"></span></label>
+          </div></div>
+        <label class="check"><input type="checkbox" id="ar"><span data-t="retour"></span></label>
+        <fieldset id="ret" class="retour cache">
+          <legend data-t="leRetour"></legend>
+          <div class="duo">
+            <div class="field"><label for="jour2" data-t="date"></label><input type="date" id="jour2"></div>
+            <div class="field"><label for="heure2" data-t="partir"></label><input type="time" id="heure2" value="17:00"></div>
+          </div>
+          <div class="field"><span class="lbl" id="moyen2-t" data-t="moyen"></span>
+          <div class="seg trois" role="radiogroup" aria-labelledby="moyen2-t">
+            <label><input type="radio" name="moyen2" value="mieux" checked><span data-t="mieux"></span></label>
+            <label><input type="radio" name="moyen2" value="train"><span data-t="train"></span></label>
+            <label><input type="radio" name="moyen2" value="velo"><span data-t="velo"></span></label>
+          </div></div>
+        </fieldset>
         <div class="field">
           <label for="vit" data-t="vitesse"></label>
           <select id="vit"><option value="12">12 km/h</option><option value="15" selected>15 km/h</option><option value="18">18 km/h</option><option value="21">21 km/h</option><option value="25">25 km/h</option></select>
@@ -68,8 +88,7 @@
         <button class="btn" id="go" data-t="calculer"></button>
       </form>
       <div id="etat" role="status" aria-live="polite"></div>
-      <div id="props" class="props"></div>
-      <div id="detail" class="detail"></div>
+      <div id="res"></div>
     </div>
     <div id="carte" role="region"></div>
   </div>

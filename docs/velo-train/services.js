@@ -119,11 +119,12 @@
 
   function proposer(H, q, reel) {
     const velo = { type: "velo", mn: reel.direct[1], km: reel.direct[0], cout: reel.direct[1] };
+    if (q.moyen === "velo") { const L = [heures(velo, q)]; L.voulu = true; return L; }
     const R = V.options(H, q, reel);
     let sansDirect = false;
     if (q.direct) {
       const un = R.liste.filter(o => o.trains === 1);
-      if (un.length || velo.km <= 80) R.liste = un; else sansDirect = true;      // mieux vaut une correspondance que 300 km à vélo
+      if (un.length || velo.km <= 80 && q.moyen !== "train") R.liste = un; else sansDirect = true;      // mieux vaut une correspondance que 300 km à vélo
     }
     const P = V.choisir(R).map(o => {
       const trains = V.detailler(H, q, R, o);
@@ -136,7 +137,8 @@
     P.forEach(p => { p.cout = cout(p); });
     heures(velo, q);
     let L = [...P, velo];
-    if (P.length && velo.cout <= P[0].cout) {                       // le vélo seul arrive avant : il passe en premier
+    if (P.length && q.moyen === "train") L = P;                      // le train est demandé, même si le vélo seul va plus vite
+    else if (P.length && velo.cout <= P[0].cout) {                       // le vélo seul arrive avant : il passe en premier
       L = [velo, ...P.filter(p => p.cout < velo.cout * 1.5 + 20 && p.type !== "rapide")];
       L.forEach(p => { if (p.type === "conseil") p.type = "train"; });
     } else if (P.length && velo.km > 80) L = P;                      // au-delà, « tout à vélo » n'aide personne

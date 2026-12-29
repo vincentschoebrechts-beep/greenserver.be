@@ -8,7 +8,7 @@
   const ech = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
   let lang = [new URLSearchParams(location.search).get("lang"), lit("vt-langue"), ...(navigator.languages || [])].map(x => (x || "").slice(0, 2)).find(x => TEXTES[x]) || "fr";
-  let T = TEXTES[lang], H = null, N = null, X = null, etat = null, choisie = null, jeton = 0;
+  let T = TEXTES[lang], H = null, N = null, X = null, sens = [], jeton = 0;      // sens : l'aller, puis le retour s'il est demandé ; { etat, choisie }
   const lieux = { de: null, a: null };
 
   /* ---------- Données ---------- */
@@ -33,7 +33,7 @@
   const aujourdhui = () => bruxelles({ year: "numeric", month: "2-digit", day: "2-digit" });
   const dateLisible = iso => new Date(iso + "T12:00:00Z").toLocaleDateString(T.loc, { day: "numeric", month: "long", year: "numeric" });
   const prets = Promise.all([
-    charger().then(h => { H = h; $("jour").min = aujourdhui(); $("jour").max = h.dernierJour(); majInfo(); }),
+    charger().then(h => { H = h; $("jour").min = aujourdhui(); $("jour").max = $("jour2").max = h.dernierJour(); $("jour2").min = aujourdhui(); majInfo(); }),
     gz("data/lieux.json.gz", 20000).then(d => { X = d; }).catch(() => { /* les adresses suffisent */ }),
     gz("data/noeuds.json.gz", 30000).then(d => { N = new V.Noeuds(d); }).catch(() => { $("noeuds").disabled = true; })
   ]);
@@ -50,7 +50,7 @@
     $("ici").title = T.ici; $("ici").setAttribute("aria-label", T.ici);
     $("inv").title = T.inverser; $("inv").setAttribute("aria-label", T.inverser);
     $("accueil").href = T.accueil; $("carte").setAttribute("aria-label", T.page);
-    majInfo(); if (etat) afficher();
+    majInfo(); if (sens.length) afficher();
   }
   document.querySelectorAll("[data-lang]").forEach(b => b.addEventListener("click", () => { lang = b.dataset.lang; garde("vt-langue", lang); traduire(); }));
 
@@ -114,38 +114,40 @@
   /* ---------- Calcul ---------- */
   $("f").addEventListener("submit", async ev => {
     ev.preventDefault();
-    const n = ++jeton; $("go").disabled = true; $("props").innerHTML = $("detail").innerHTML = ""; etat = null; vider();
+    const n = ++jeton; $("go").disabled = true; $("res").innerHTML = ""; sens = []; vider();
     try {
       if (!H || !N) { dire(T.charge); try { await prets; } catch (e) { throw new Error(T.eHor); } }
-      const [de, a] = [await lieu("de"), await lieu("a")], jour = $("jour").value, [h, m] = $("heure").value.split(":").map(Number);
+      const [de, a] = [await lieu("de"), await lieu("a")], ar = $("ar").checked, coche = x => document.querySelector(`[name=${x}]:checked`).value;
+      const minute = id => { const [h, m] = $(id).value.split(":").map(Number); return (h || 0) * 60 + (m || 0); };
       if (V.km(de.lat, de.lon, a.lat, a.lon) < 0.1) throw new Error(T.eTrop);
-      if (!jour || !H.couvre(jour) || jour < aujourdhui()) throw new Error(T.eDate(dateLisible(aujourdhui()), dateLisible(H.dernierJour())));
+      for (const j of ar ? ["jour", "jour2"] : ["jour"]) if (!$(j).value || !H.couvre($(j).value) || $(j).value < aujourdhui()) throw new Error(T.eDate(dateLisible(aujourdhui()), dateLisible(H.dernierJour())));
       dire(T.cherche);
-      const q = { de: [de.lat, de.lon], a: [a.lat, a.lon], jour, minute: (h || 0) * 60 + (m || 0), mode: document.querySelector("[name=mode]:checked").value,
-        vitesse: +$("vit").value, noeuds: $("noeuds").checked, direct: $("direct").checked };
-      const e = await S.chercher(H, N, q);
+      const commun = { vitesse: +$("vit").value, noeuds: $("noeuds").checked, direct: $("direct").checked }, p = x => [x.lat, x.lon];
+      const voyages = [[de, a, { ...commun, de: p(de), a: p(a), jour: $("jour").value, minute: minute("heure"), mode: coche("mode"), moyen: coche("moyen") }]];
+      if (ar) voyages.push([a, de, { ...commun, de: p(a), a: p(de), jour: $("jour2").value, minute: minute("heure2"), mode: "depart", moyen: coche("moyen2") }]);
+      const E = await Promise.all(voyages.map(([x, y, q]) => S.chercher(H, N, q).then(e => ({ etat: { ...e, noms: [x, y] }, choisie: e.propositions[0] }))));
       if (n !== jeton) return;
-      e.noms = [de, a]; etat = e;
-      await choisir(e.propositions[0], n);
-      if (n === jeton && innerWidth <= 900) $("props").scrollIntoView({ behavior: "smooth", block: "start" });
+      sens = E;
+      await Promise.all(sens.map((x, k) => choisir(k, x.choisie, n)));
+      if (n === jeton && innerWidth <= 900) $("res").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (e) { if (n === jeton) dire(e.message, true); }
     finally { if (n === jeton) $("go").disabled = false; }
   });
 
-  async function choisir(p, n) {
-    choisie = p; dire(T.trace); afficher();
+  async function choisir(k, p, n) {
+    const x = sens[k]; x.choisie = p; dire(T.trace); afficher();
     try {
-      const noms = etat.noms, r = await S.detail(etat, p);
-      if (n !== jeton || choisie !== p) return;
-      etat = { ...r.etat, noms }; choisie = r.p;
+      const noms = x.etat.noms, r = await S.detail(x.etat, p);
+      if (n !== jeton || x.choisie !== p) return;
+      x.etat = { ...r.etat, noms }; x.choisie = r.p;
     } catch (e) {
-      if (n !== jeton || choisie !== p) return;
-      etat.approx = true;
-      const { q } = etat, P = p.trains && [p.trains[0].de, p.trains[p.trains.length - 1].a].map(i => [H.gares[i].lat, H.gares[i].lon]);
-      const droit = (a, b, [k, mn]) => ({ trace: [a, b], km: k, mn, bacs: [], voies: [], estime: true });
+      if (n !== jeton || x.choisie !== p) return;
+      x.etat.approx = true;
+      const { q } = x.etat, P = p.trains && [p.trains[0].de, p.trains[p.trains.length - 1].a].map(i => [H.gares[i].lat, H.gares[i].lon]);
+      const droit = (a, b, [d, mn]) => ({ trace: [a, b], km: d, mn, bacs: [], voies: [], estime: true });
       p.velos = P ? [droit(q.de, P[0], p.acces), droit(P[1], q.a, p.sortie)] : [droit(q.de, q.a, [p.km, p.mn])];
     }
-    dire(etat.approx ? T.approx : etat.propositions.sansDirect ? T.sansDirect : etat.propositions.some(x => x.trains) ? "" : T.sans, true);
+    if (sens.every(y => y.choisie.velos)) dire("");
     afficher(); dessiner();
   }
 
@@ -168,14 +170,26 @@
     return !(ferie || d.getUTCDay() % 6 === 0) && ((m >= 361 && m <= 539) || (m >= 961 && m <= 1079));
   }
 
+  const quand = (iso, m) => Date.parse(iso + "T00:00:00Z") / 6e4 + m;
+  function remarque(k) {
+    const { etat, choisie } = sens[k], P = etat.propositions;
+    if (k && quand(etat.q.jour, choisie.debut) < quand(sens[0].etat.q.jour, sens[0].choisie.fin)) return T.tot;
+    return etat.approx ? T.approx : P.sansDirect ? T.sansDirect : P.voulu || P.some(x => x.trains) ? "" : T.sans;
+  }
   function afficher() {
     const nom = { conseil: T.conseil, train: T.train, rapide: T.rapide, peu: T.peu, direct: T.directp, velo: T.velo };
-    $("props").innerHTML = etat.propositions.map((p, i) => `<button type="button" class="prop" data-i="${i}" aria-pressed="${p === choisie}">
+    $("res").innerHTML = sens.map(({ etat, choisie }, k) => {
+      const r = remarque(k);
+      return `<section class="sens" data-k="${k}">${sens.length > 1 ? `<h2>${k ? T.sRetour : T.sAller} · ${new Date(etat.q.jour + "T12:00:00Z").toLocaleDateString(T.loc, { weekday: "long", day: "numeric", month: "long" })}</h2>` : ""}
+      ${r ? `<div class="note-box">${ech(r)}</div>` : ""}
+      <div class="props">${etat.propositions.map((p, i) => `<button type="button" class="prop" data-i="${i}" aria-pressed="${p === choisie}">
       <span class="t">${nom[p.type]}</span><span class="d">${dur(p.duree)}</span>
       <span class="h">${hm(p.debut)} → ${hm(p.fin)}</span><span></span>
-      <span class="r">${p.trains ? `${ech(gare(p.trains[0].de))} → ${ech(gare(p.trains[p.trains.length - 1].a))}, ${T.corr(p.trains.length - 1)} · ` : ""}${kms(p.km)} ${T.avelo}</span></button>`).join("");
-    const p = choisie;
-    if (!p.velos) { $("detail").innerHTML = ""; return; }
+      <span class="r">${p.trains ? `${ech(gare(p.trains[0].de))} → ${ech(gare(p.trains[p.trains.length - 1].a))}, ${T.corr(p.trains.length - 1)} · ` : ""}${kms(p.km)} ${T.avelo}</span></button>`).join("")}</div>
+      <div class="detail">${choisie.velos ? fiche(etat, choisie, nom) : ""}</div></section>`;
+    }).join("");
+  }
+  function fiche(etat, p, nom) {
     const [A, B] = etat.noms, L = [];
     const velo = (h, l, v) => `<li class="velo"><span class="hh">${hm(h)}</span><span class="lieu-nom">${ech(l)}</span>
       <div class="quoi">${kms(v.km)} ${T.avelo}, ${dur(v.mn)}</div>
@@ -194,17 +208,20 @@
     } else L.push(velo(p.debut, A.texte, p.velos[0]));
     L.push(`<li class="fin"><span class="hh">${hm(p.fin)}</span><span class="lieu-nom">${ech(B.texte)}</span></li>`);
     const pt = p.trains && pointe(etat.q.jour, p.trains[0].depart);
-    $("detail").innerHTML = `<div class="panel"><h2>${nom[p.type]} · ${dur(p.duree)}</h2><ol class="fil">${L.join("")}</ol>
+    return `<div class="panel"><h3>${nom[p.type]} · ${dur(p.duree)}</h3><ol class="fil">${L.join("")}</ol>
       ${p.trains ? `<div class="bon"><p>${T.supp(pt ? 5 : 3, pt)}</p><p>${T.places}</p><p><a href="${T.site}" target="_blank" rel="noopener">${T.verif}</a></p></div>` : ""}
-      ${p.velos.some(v => v.estime) ? "" : `<div class="actions"><button type="button" class="btn ghost" id="gpx">${T.gpx}</button></div>`}</div>`;
-    $("gpx")?.addEventListener("click", gpx);
+      ${p.velos.some(v => v.estime) ? "" : `<div class="actions"><button type="button" class="btn ghost gpx">${T.gpx}</button></div>`}</div>`;
   }
-  $("props").addEventListener("click", e => { const b = e.target.closest(".prop"); if (b && etat) choisir(etat.propositions[+b.dataset.i], jeton); });
+  $("res").addEventListener("click", e => {
+    const k = +e.target.closest(".sens")?.dataset.k, b = e.target.closest(".prop");
+    if (b) choisir(k, sens[k].etat.propositions[+b.dataset.i], jeton);
+    else if (e.target.closest(".gpx")) gpx(k);
+  });
 
-  function gpx() {
-    const p = choisie, x = p.velos.filter(v => v.km > 0).map((v, i) => `<trk><name>${ech(etat.noms[0].texte)} - ${ech(etat.noms[1].texte)} (${i + 1})</name><trkseg>${v.trace.map(c => `<trkpt lat="${c[0].toFixed(5)}" lon="${c[1].toFixed(5)}"/>`).join("")}</trkseg></trk>`).join("");
+  function gpx(k) {
+    const { etat, choisie: p } = sens[k], x = p.velos.filter(v => v.km > 0).map((v, i) => `<trk><name>${ech(etat.noms[0].texte)} - ${ech(etat.noms[1].texte)} (${i + 1})</name><trkseg>${v.trace.map(c => `<trkpt lat="${c[0].toFixed(5)}" lon="${c[1].toFixed(5)}"/>`).join("")}</trkseg></trk>`).join("");
     const u = URL.createObjectURL(new Blob([`<?xml version="1.0" encoding="UTF-8"?><gpx version="1.1" creator="greenserver.be" xmlns="http://www.topografix.com/GPX/1/1">${x}</gpx>`], { type: "application/gpx+xml" }));
-    const a = Object.assign(document.createElement("a"), { href: u, download: "velo-train.gpx" }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+    const a = Object.assign(document.createElement("a"), { href: u, download: k ? "velo-train-retour.gpx" : "velo-train.gpx" }); a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   }
 
   /* ---------- Carte ---------- */
@@ -215,25 +232,27 @@
   const vider = () => couche.clearLayers();
   function dessiner() {
     vider();
-    const p = choisie, tout = [], ligne = (t, o) => { L.polyline(t, { color: "#fff", weight: 8, opacity: .85 }).addTo(couche); L.polyline(t, o).addTo(couche); tout.push(...t); };
-    for (const t of p.trains || []) {
-      const pts = t.arrets.map(i => [H.gares[i].lat, H.gares[i].lon]);
-      ligne(pts, { color: "#b8451a", weight: 5 });
-    }
-    for (const v of p.velos) {
-      ligne(v.trace, { color: "#17653f", weight: 5, dashArray: v.estime ? "2 9" : null });
+    const tout = [], trait = (t, o) => { L.polyline(t, { color: "#fff", weight: 8, opacity: .85 }).addTo(couche); L.polyline(t, o).addTo(couche); tout.push(...t); };
+    const prets = sens.filter(x => x.choisie.velos);
+    for (const { choisie: p } of prets) for (const t of p.trains || []) trait(t.arrets.map(i => [H.gares[i].lat, H.gares[i].lon]), { color: "#b8451a", weight: 5 });
+    for (const { choisie: p } of prets) for (const v of p.velos) {
+      trait(v.trace, { color: "#17653f", weight: 5, dashArray: v.estime ? "2 9" : null });
       (v.points || []).forEach((c, i) => L.marker(c, { interactive: false, icon: L.divIcon({ className: "noeud", html: ech(v.numeros[i]), iconSize: [26, 20] }) }).addTo(couche));
     }
-    for (const t of p.trains || []) for (const i of [t.de, t.a]) L.circleMarker([H.gares[i].lat, H.gares[i].lon], { radius: 6, color: "#b8451a", weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(ech(gare(i))).addTo(couche);
-    [etat.q.de, etat.q.a].forEach((c, i) => L.circleMarker(c, { radius: 8, color: "#fff", weight: 3, fillColor: i ? "#1c2528" : "#17653f", fillOpacity: 1 }).bindTooltip(ech(etat.noms[i].texte)).addTo(couche));
-    carte.fitBounds(L.latLngBounds(tout), { padding: [30, 30], maxZoom: 15 });
+    for (const { choisie: p } of prets) for (const t of p.trains || []) for (const i of [t.de, t.a]) L.circleMarker([H.gares[i].lat, H.gares[i].lon], { radius: 6, color: "#b8451a", weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(ech(gare(i))).addTo(couche);
+    const { q, noms } = sens[0].etat;
+    [q.de, q.a].forEach((c, i) => L.circleMarker(c, { radius: 8, color: "#fff", weight: 3, fillColor: i ? "#1c2528" : "#17653f", fillOpacity: 1 }).bindTooltip(ech(noms[i].texte)).addTo(couche));
+    if (tout.length) carte.fitBounds(L.latLngBounds(tout), { padding: [30, 30], maxZoom: 15 });
   }
 
-  // utilisé par outils/velo_train/essais.py : le résultat affiché, sans les tracés
-  if (location.hash === "#essai") window.__vt = () => etat && { propositions: etat.propositions.map(p => ({ type: p.type, debut: p.debut, fin: p.fin, duree: p.duree, km: p.km,
-    pret: p.trains && etat.q.minute + p.acces[1] + V.MARGE_GARE, velos: p.velos && p.velos.map(v => ({ km: v.km, mn: v.mn, voies: v.voies, numeros: v.numeros, bacs: v.bacs })),
-    trains: p.trains && p.trains.map(t => ({ ...t, de: H.gares[t.de].fr, a: H.gares[t.a].fr, uicDe: H.gares[t.de].uic, uicA: H.gares[t.a].uic })) })) };
+  $("ar").addEventListener("change", () => { $("ret").classList.toggle("cache", !$("ar").checked); });
+  $("jour").addEventListener("change", () => { if ($("jour2").value < $("jour").value) $("jour2").value = $("jour").value; });
 
-  $("jour").value = aujourdhui(); $("heure").value = bruxelles({ hour: "2-digit", minute: "2-digit" });
+  // utilisé par outils/velo_train/essais.py : le résultat affiché, sans les tracés
+  if (location.hash === "#essai") window.__vt = k => sens[k || 0] && (({ etat }) => ({ propositions: etat.propositions.map(p => ({ type: p.type, debut: p.debut, fin: p.fin, duree: p.duree, km: p.km,
+    pret: p.trains && etat.q.minute + p.acces[1] + V.MARGE_GARE, velos: p.velos && p.velos.map(v => ({ km: v.km, mn: v.mn, voies: v.voies, numeros: v.numeros, bacs: v.bacs })),
+    trains: p.trains && p.trains.map(t => ({ ...t, de: H.gares[t.de].fr, a: H.gares[t.a].fr, uicDe: H.gares[t.de].uic, uicA: H.gares[t.a].uic })) })) }))(sens[k || 0]);
+
+  $("jour2").value = $("jour").value = aujourdhui(); $("heure").value = bruxelles({ hour: "2-digit", minute: "2-digit" });
   traduire();
 })();
