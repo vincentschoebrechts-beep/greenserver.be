@@ -180,7 +180,7 @@
       <span class="h">${hm(p.debut)} → ${hm(p.fin)}</span><span></span>
       <span class="r">${p.trains ? `${ech(gare(p.trains[0].de))} → ${ech(gare(p.trains[p.trains.length - 1].a))}, ${T.corr(p.trains.length - 1)} · ` : ""}${kms(p.km)} ${T.avelo}${p.prix ? ` · ${T.environ} ${euro(total(p))}` : ""}</span></button>`).join("")}</div>
       <div class="detail">${choisie.velos ? fiche(etat, choisie, nom) : ""}</div></section>`;
-    }).join("") + (sens.length > 1 && sens.some(x => x.choisie.prix) ? `<p class="panel total">${T.totalAR(euro(sens.reduce((s, x) => s + total(x.choisie), 0)))}</p>` : "");
+    }).join("") + (sens.length > 1 && sens.every(x => x.choisie.prix) ? `<p class="panel total">${T.totalAR(euro(sens.reduce((s, x) => s + total(x.choisie), 0)))}</p>` : "");
   }
   function fiche(etat, p, nom) {
     const [A, B] = etat.noms, L = [];
