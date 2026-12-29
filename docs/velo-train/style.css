@@ -6,7 +6,8 @@
 .vt .lead { margin: .4rem 0 1.4rem; }
 .vt-grille { display: grid; grid-template-columns: minmax(0, 440px) minmax(0, 1fr); gap: 1.4rem; align-items: start; }
 .vt-grille > div { min-width: 0; }
-#carte { height: calc(100vh - 32px); min-height: 420px; position: sticky; top: 16px; border: 1px solid var(--rule); border-radius: 4px; background: var(--plate-2); z-index: 0; font-family: "Barlow", sans-serif; }
+.droite { position: sticky; top: 16px; height: calc(100vh - 32px); min-height: 480px; display: flex; flex-direction: column; gap: .8rem; }
+#carte { flex: 1; min-height: 0; position: relative; border: 1px solid var(--rule); border-radius: 4px; background: var(--plate-2); z-index: 0; font-family: "Barlow", sans-serif; }
 .vt form { display: grid; gap: .9rem; }
 .vt input[type="date"], .vt input[type="time"] { font: 400 1rem/1.3 "Barlow", sans-serif; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 4px; padding: .55rem .6rem; width: 100%; min-width: 0; }
 .vt .seg { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
@@ -60,7 +61,8 @@ sup { line-height: 0; font-size: .6em; margin-left: .15em; }
 .cache { display: none !important; }
 @media (max-width: 900px) {
   .vt-grille { grid-template-columns: minmax(0, 1fr); }
-  #carte { position: relative; top: 0; height: 62vh; min-height: 340px; }
+  .droite { position: static; height: auto; min-height: 0; }
+  #carte { flex: none; height: 62vh; min-height: 340px; }
 }
 .vt .seg.trois { grid-template-columns: 1fr 1.15fr 1fr; }
 .vt .seg.trois label { padding: .45rem .3rem; }
@@ -70,3 +72,17 @@ sup { line-height: 0; font-size: .6em; margin-left: .15em; }
 .sens > .note-box { margin: .8rem 0 0; }
 .detail h3 { margin: 0 0 .8rem; font-size: 1.4rem; }
 .total { margin: 1.2rem 0 0; font-weight: 600; }
+/* Le café */
+.cafe { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem 1rem; padding: .8rem 1.1rem; border-radius: 4px; background: #ffc83d; color: #2b1d0e; }
+.cafe svg { flex: none; width: 2.6rem; height: 2.6rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.cafe > div:nth-child(2) { flex: 1 1 13rem; line-height: 1.35; }
+.cafe strong { display: block; font: 700 1.2rem/1.25 "Barlow Semi Condensed", sans-serif; }
+.cafe span { font-size: .92rem; }
+.montants { display: flex; gap: .5rem; }
+.montants a { min-width: 3.6rem; padding: .6rem .8rem; text-align: center; border-radius: 4px; background: #2b1d0e; color: #ffe9b0; font-weight: 600; text-decoration: none; }
+.montants a:hover { background: #4a3218; }
+.montants a:focus-visible { outline-color: #2b1d0e; }
+@keyframes vapeur { from { opacity: 0; transform: translateY(4px); } 50% { opacity: 1; } to { opacity: 0; transform: translateY(-3px); } }
+.vapeur { animation: vapeur 2.4s ease-in-out 3; }
+@media (prefers-reduced-motion: reduce) { .vapeur { animation: none; } }
+@media (max-width: 480px) { .montants { width: 100%; } .montants a { flex: 1; } }
